@@ -1,6 +1,6 @@
-# Veyra Studio 4.1.0 — Your media, your universe.
+# Veyra 4.3.0 — Your media, your universe.
 
-Veyra Studio es un centro multimedia personal para Windows, ejecutado localmente en `127.0.0.1`. El proyecto combina Deno/TypeScript, HTML/CSS/JavaScript, yt-dlp, FFmpeg y Telegram.
+Veyra es un centro multimedia personal para Windows, ejecutado localmente en `127.0.0.1`. El proyecto combina Deno/TypeScript, HTML/CSS/JavaScript, yt-dlp, FFmpeg y Telegram.
 
 ## Veyra 4.1.0 — Personal Workspace Experience
 
@@ -18,13 +18,15 @@ Veyra Studio es un centro multimedia personal para Windows, ejecutado localmente
 - Las preferencias locales `neon-*` se migran automáticamente a `veyra-*` para conservar favoritos, perfiles y ajustes del navegador.
 - Se incorpora un primer shell de desarrollo para Tauri 2. Consulta `TAURI-ROADMAP.md`, `GUIA-IDENTIDAD-VEYRA.md` y `GUIA-PERSONALIZACION-VEYRA.md`.
 
-### Preview de escritorio Tauri 2
+### Veyra Desktop · Tauri 2
 
-La preview requiere Deno 2.x, Rust/Cargo, Tauri CLI 2 y WebView2. Instala la CLI con `cargo install tauri-cli --version "^2"` y ejecuta `iniciar-tauri.bat`. El shell inicia el backend Deno local y abre la interfaz en una ventana nativa. Esta versión **no genera todavía un instalador autónomo**; el empaquetado del backend como sidecar y la gestión de dependencias quedan para el siguiente hito.
+Veyra utiliza una ventana nativa Tauri con controles propios de minimizar, maximizar/restaurar y cerrar. El backend se administra como proceso privado: en modo desarrollo se ejecuta Deno sin ventana de consola para permitir la recarga desde los archivos fuente; el modo empaquetado está preparado para iniciar el backend Deno compilado como sidecar.
+
+Para iniciar el entorno de desarrollo sin mostrar CMD, abre `iniciar-veyra.vbs`. El lanzador inicia el entorno Tauri y mantiene sus procesos de backend ocultos. Los mensajes de inicio se guardan en `logs/desktop-launch.log` y el backend en `logs/veyra-backend.log`. Se requieren Deno 2.x, Rust/Cargo, Tauri CLI 2 y WebView2 para el entorno de desarrollo. Esta entrega todavía no activa el instalador ni se considera un paquete portable final.
 
 ## Veyra 4.0.0 — nueva identidad y almacenamiento
 
-- Nueva identidad de producto: Veyra Studio.
+- Nueva identidad de producto: Veyra.
 - La carpeta `downloads/` es el único centro de almacenamiento multimedia del usuario.
 - Descargas normales se organizan por `Audio/` y `Videos/`; las ediciones se guardan bajo `Estudio/Audio/`, `Estudio/Videos/` o `Estudio/Imagenes/`.
 - Los metadatos y portadas procesados se guardan en `Estudio/<categoría>/Metadatos/`.

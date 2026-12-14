@@ -1,0 +1,25 @@
+VEYRA 4.3.0 — ARCHIVOS MODIFICADOS
+
+APLICACIÓN
+- Pantalla de inicio con progreso real y mensajes durante el arranque.
+- El backend se inicia en segundo plano; la ventana aparece antes de que el servidor esté listo.
+- Si hay un error, puedes reintentar o abrir la carpeta logs.
+- Recuerda tamaño y estado de la ventana en data\window-state.ini.
+- Botón de pantalla completa y atajo F11.
+
+INSTALACIÓN
+1. Cierra Veyra.
+2. Extrae este paquete en la carpeta principal del proyecto.
+3. Conserva las rutas incluidas y reemplaza los archivos solicitados.
+4. No borres ni reemplaces .env, data\settings.json, downloads ni tus otros datos.
+5. Inicia con iniciar-veyra.vbs.
+
+CAMBIO DE ARRANQUE
+El lanzador de desarrollo ya no ejecuta scripts/build-sidecar.ps1 en cada apertura. De esta manera no compila el backend con Deno cada vez que abres Veyra. El sidecar se prepara manualmente cuando se vaya a crear una versión empaquetada.
+
+REGISTROS
+- logs\desktop-launch.log: salida del lanzador y de Cargo/Tauri.
+- logs\veyra-backend.log: salida del backend.
+
+NOTA
+La validación de compilación final debe realizarse en Windows con Deno 2, Rust y Tauri CLI instalados. Esta entrega no incluye un instalador de Windows.

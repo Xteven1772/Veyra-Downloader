@@ -19,3 +19,5 @@ gallery-dl.exe
 /src-tauri/target/
 /src-tauri/gen/
 /src-tauri/binaries/*.exe
+
+/logs/

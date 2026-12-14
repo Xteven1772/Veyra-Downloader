@@ -1,7 +1,7 @@
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   DATA_DIR,
+  PROJECT_ROOT,
   ensureSafeDownloadDirectory,
   loadSettings,
   PROFILES,
@@ -26,7 +26,7 @@ import { readLibraryIndex, removeLibraryAnnotation, updateLibraryAnnotations } f
 import { validateLocalRequestHeaders } from "./security.ts";
 import { resolveGiphyCategoryQuery } from "./giphyCategories.ts";
 
-const PUBLIC_DIR = fileURLToPath(new URL("../public", import.meta.url));
+const PUBLIC_DIR = resolve(Deno.env.get("VEYRA_PUBLIC_DIR")?.trim() || join(PROJECT_ROOT, "public"));
 
 const MIME_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -323,8 +323,8 @@ async function getDiagnostics() {
   downloadsWritable = await probe(settings.downloadsDir);
   dataWritable = await probe(DATA_DIR);
   return {
-    app: "Veyra Studio",
-    version: "4.1.0",
+    app: "Veyra",
+    version: "4.3.0",
     runtime: `Deno ${Deno.version.deno}`,
     platform: `${Deno.build.os} / ${Deno.build.arch}`,
     engines: { ytDlp, ffmpeg, ffprobe },
@@ -666,7 +666,7 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
   const method = req.method;
 
   if (path === "/api/health" && method === "GET") {
-    return jsonResponse({ ok: true, appName: "Veyra Studio", version: "4.1.0", mode: "local" });
+    return jsonResponse({ ok: true, appName: "Veyra", version: "4.3.0", mode: "local" });
   }
 
   if (path === "/api/auth/status" && method === "GET") {
@@ -705,8 +705,8 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
 
   if (path === "/api/info" && method === "GET") {
     return jsonResponse({
-      appName: "Veyra Studio",
-      version: "4.1.0",
+      appName: "Veyra",
+      version: "4.3.0",
       mode: "local",
       localUrl: `http://127.0.0.1:${settings.port}`,
       engines: engineVersions,
@@ -1172,16 +1172,15 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
     };
     const allowedBrowsers = new Set(["none", "chrome", "edge", "firefox", "brave", "opera", "vivaldi", "file"]);
     const allowedResolutions = new Set(["1080p60", "720p60", "480p", "best"]);
-    const allowedProfiles = new Set(PROFILES.map((profile) => profile.id));
     const cookiesBrowser = allowedBrowsers.has(String(body.cookiesBrowser))
       ? body.cookiesBrowser!
       : settings.cookiesBrowser;
     const defaultResolutionCap = allowedResolutions.has(String(body.defaultResolutionCap))
       ? body.defaultResolutionCap!
       : settings.defaultResolutionCap;
-    const telegramDefaultProfile = allowedProfiles.has(String(body.telegramDefaultProfile))
-      ? body.telegramDefaultProfile!
-      : settings.telegramDefaultProfile;
+    const requestedTelegramProfile = String(body.telegramDefaultProfile ?? "");
+    const telegramDefaultProfile = PROFILES.find((profile) => profile.id === requestedTelegramProfile)?.id
+      ?? settings.telegramDefaultProfile;
     const nextToken = body.clearTelegramToken === true
       ? ""
       : boundedString(body.telegramBotToken, "", 256) || settings.telegramBotToken;
@@ -1291,7 +1290,7 @@ async function handler(req: Request): Promise<Response> {
     if (url.pathname === "/api/dev/changes" && req.method === "GET") {
       response = jsonResponse({
         assets: await getDevFileSignature(PUBLIC_DIR, DEV_WATCH_FILES),
-        backend: await getDevFileSignature(fileURLToPath(new URL(".", import.meta.url)), DEV_BACKEND_FILES),
+        backend: await getDevFileSignature(join(PROJECT_ROOT, "src"), DEV_BACKEND_FILES),
         watchedAssets: DEV_WATCH_FILES.length,
         watchedBackend: DEV_BACKEND_FILES.length,
       });
@@ -1307,7 +1306,7 @@ async function handler(req: Request): Promise<Response> {
 }
 
 console.log("╔══════════════════════════════════════════════════════════╗");
-console.log("║          VEYRA STUDIO — YOUR MEDIA, YOUR UNIVERSE         ║");
+console.log("║             VEYRA — YOUR MEDIA, YOUR UNIVERSE            ║");
 console.log("╚══════════════════════════════════════════════════════════╝");
 console.log(`  yt-dlp : ${engineVersions.ytDlp}`);
 console.log(`  ffmpeg : ${engineVersions.ffmpeg}`);

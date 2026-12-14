@@ -1,8 +1,8 @@
 [package]
 name = "veyra-studio"
-version = "4.1.0"
-description = "Veyra Studio — Your media, your universe"
-authors = ["Veyra Studio"]
+version = "4.3.0"
+description = "Veyra — Your media, your universe"
+authors = ["Veyra"]
 license = "MIT"
 edition = "2021"
 build = "build.rs"
@@ -12,3 +12,5 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
+tauri-plugin-shell = "2"
+serde = { version = "1", features = ["derive"] }

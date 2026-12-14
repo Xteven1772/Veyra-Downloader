@@ -1,28 +1,118 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
 use std::{
+    fs::{self, OpenOptions},
+    io::{Read, Write},
     net::{SocketAddr, TcpStream},
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    sync::Mutex,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex,
+    },
     thread,
     time::Duration,
 };
-use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+
+use serde::Serialize;
+use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri_plugin_shell::{process::{CommandChild, CommandEvent}, ShellExt};
 
 const HOST: &str = "127.0.0.1";
 const PORT: u16 = 8765;
+const APP_VERSION: &str = "4.3.0";
+const STARTUP_TIMEOUT_ATTEMPTS: usize = 240; // hasta 120 s, sin bloquear la ventana
 
-struct BackendProcess(Mutex<Option<Child>>);
+// El proceso y el estado de inicio viven mientras la ventana de Veyra está abierta.
+enum BackendChild {
+    Existing,
+    Debug(Child),
+    Packaged(CommandChild),
+}
 
-impl Drop for BackendProcess {
-    fn drop(&mut self) {
-        if let Ok(slot) = self.0.get_mut() {
-            if let Some(child) = slot.as_mut() {
-                let _ = child.kill();
-                let _ = child.wait();
+struct BackendProcess {
+    child: Mutex<Option<BackendChild>>,
+    starting: AtomicBool,
+}
+
+impl Default for BackendProcess {
+    fn default() -> Self {
+        Self { child: Mutex::new(None), starting: AtomicBool::new(false) }
+    }
+}
+
+impl BackendProcess {
+    fn stop(&self) {
+        if let Ok(mut slot) = self.child.lock() {
+            if let Some(child) = slot.take() {
+                match child {
+                    BackendChild::Existing => {}
+                    BackendChild::Debug(mut process) => {
+                        let _ = process.kill();
+                        let _ = process.wait();
+                    }
+                    BackendChild::Packaged(mut process) => {
+                        let _ = process.kill();
+                        for _ in 0..20 {
+                            if !backend_port_is_open() { break; }
+                            thread::sleep(Duration::from_millis(100));
+                        }
+                    }
+                }
             }
         }
     }
+}
+
+impl Drop for BackendProcess {
+    fn drop(&mut self) {
+        if let Ok(slot) = self.child.get_mut() {
+            if let Some(child) = slot.take() {
+                match child {
+                    BackendChild::Existing => {}
+                    BackendChild::Debug(mut process) => {
+                        let _ = process.kill();
+                        let _ = process.wait();
+                    }
+                    BackendChild::Packaged(mut process) => { let _ = process.kill(); }
+                }
+            }
+        }
+    }
+}
+
+#[derive(Clone, Serialize)]
+struct StartupSnapshot {
+    phase: String,
+    progress: u8,
+    message: String,
+    failed: bool,
+}
+
+struct StartupStatus(Mutex<StartupSnapshot>);
+
+impl Default for StartupStatus {
+    fn default() -> Self {
+        Self(Mutex::new(StartupSnapshot {
+            phase: "checking".into(),
+            progress: 5,
+            message: "Preparando el entorno de escritorio…".into(),
+            failed: false,
+        }))
+    }
+}
+
+fn publish_startup(app: &tauri::AppHandle, phase: &str, progress: u8, message: impl Into<String>, failed: bool) {
+    let snapshot = StartupSnapshot {
+        phase: phase.to_string(),
+        progress: progress.min(100),
+        message: message.into(),
+        failed,
+    };
+    if let Ok(mut current) = app.state::<StartupStatus>().0.lock() {
+        *current = snapshot.clone();
+    }
+    let _ = app.emit("veyra-startup", snapshot);
 }
 
 fn backend_responds() -> bool {
@@ -30,69 +120,359 @@ fn backend_responds() -> bool {
     let Ok(mut stream) = TcpStream::connect_timeout(&address, Duration::from_millis(350)) else {
         return false;
     };
-    use std::io::{Read, Write};
     let _ = stream.set_read_timeout(Some(Duration::from_millis(700)));
     let request = format!("GET /api/health HTTP/1.1\r\nHost: {HOST}:{PORT}\r\nConnection: close\r\n\r\n");
     if stream.write_all(request.as_bytes()).is_err() { return false; }
     let mut response = String::new();
     let _ = stream.read_to_string(&mut response);
-    response.contains("Veyra Studio") && response.contains("\"ok\":true")
+    response.contains("Veyra") && response.contains(&format!("\"version\":\"{APP_VERSION}\"")) && response.contains("\"ok\":true")
 }
 
-fn start_backend() -> Result<Option<Child>, String> {
-    if backend_responds() {
-        return Ok(None);
+fn backend_port_is_open() -> bool {
+    let address: SocketAddr = format!("{HOST}:{PORT}").parse().expect("dirección local válida");
+    TcpStream::connect_timeout(&address, Duration::from_millis(250)).is_ok()
+}
+
+fn find_project_root() -> Result<PathBuf, String> {
+    let compiled_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().map(Path::to_path_buf);
+    if let Some(root) = compiled_root {
+        if root.join("public").is_dir() && root.join("deno.json").is_file() {
+            return root.canonicalize().map_err(|e| format!("No se pudo resolver la carpeta de Veyra: {e}"));
+        }
     }
 
-    let project_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .ok_or("No se pudo localizar la carpeta del proyecto")?
-        .to_path_buf();
+    let executable = std::env::current_exe().map_err(|e| format!("No se pudo localizar Veyra.exe: {e}"))?;
+    for ancestor in executable.ancestors() {
+        if ancestor.join("public").is_dir() && ancestor.join("deno.json").is_file() {
+            return ancestor.canonicalize().map_err(|e| format!("No se pudo resolver la carpeta de Veyra: {e}"));
+        }
+    }
+    Err("No se encontró la carpeta principal de Veyra. Mantén la carpeta public junto al proyecto.".into())
+}
+
+fn read_local_credentials(root: &Path) -> Vec<(String, String)> {
+    const ALLOWED: [&str; 3] = ["TELEGRAM_BOT_TOKEN", "TELEGRAM_ALLOWED_IDS", "GIPHY_API_KEY"];
+    let mut values = Vec::new();
+    let Ok(contents) = fs::read_to_string(root.join(".env")) else { return values; };
+    for line in contents.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') { continue; }
+        let Some((key, raw_value)) = line.split_once('=') else { continue; };
+        let key = key.trim();
+        if !ALLOWED.contains(&key) { continue; }
+        let mut value = raw_value.trim().to_string();
+        if value.len() >= 2 {
+            let first = value.as_bytes()[0] as char;
+            let last = value.as_bytes()[value.len() - 1] as char;
+            if (first == '"' && last == '"') || (first == '\'' && last == '\'') {
+                value = value[1..value.len() - 1].to_string();
+            }
+        }
+        values.push((key.to_string(), value));
+    }
+    values
+}
+
+fn open_backend_logs(root: &Path) -> std::io::Result<(fs::File, fs::File)> {
+    let logs_dir = root.join("logs");
+    fs::create_dir_all(&logs_dir)?;
+    let log_path = logs_dir.join("veyra-backend.log");
+    if fs::metadata(&log_path).map(|m| m.len() > 4 * 1024 * 1024).unwrap_or(false) {
+        let previous = logs_dir.join("veyra-backend.previous.log");
+        let _ = fs::remove_file(&previous);
+        let _ = fs::rename(&log_path, &previous);
+    }
+    let stdout = OpenOptions::new().create(true).append(true).open(&log_path)?;
+    let stderr = stdout.try_clone()?;
+    Ok((stdout, stderr))
+}
+
+#[cfg(debug_assertions)]
+fn start_backend(app: &tauri::AppHandle, root: &Path) -> Result<BackendChild, String> {
+    publish_startup(app, "backend", 22, "Iniciando el servicio local de Veyra…", false);
+    if backend_responds() {
+        publish_startup(app, "connecting", 82, "El servicio local ya está disponible. Conectando la interfaz…", false);
+        return Ok(BackendChild::Existing);
+    }
+    if backend_port_is_open() {
+        return Err("El puerto 8765 está ocupado por otra instancia o una versión anterior de Veyra. Cierra esa instancia y vuelve a intentarlo.".into());
+    }
+
+    let (stdout, stderr) = open_backend_logs(root).map_err(|e| format!("No se pudo abrir el registro del backend: {e}"))?;
     let mut command = Command::new("deno");
     command
         .args(["task", "start"])
-        .current_dir(&project_root)
+        .current_dir(root)
         .env("PORT", PORT.to_string())
+        .env("VEYRA_PROJECT_ROOT", root)
+        .env("VEYRA_PUBLIC_DIR", root.join("public"))
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::inherit());
+        .stdout(Stdio::from(stdout))
+        .stderr(Stdio::from(stderr));
 
-    let child = command.spawn().map_err(|error| format!(
-        "No se pudo iniciar el backend Deno. Instala Deno 2.x y comprueba que esté en PATH. Detalle: {error}"
-    ))?;
-
-    for _ in 0..48 {
-        if backend_responds() { return Ok(Some(child)); }
-        thread::sleep(Duration::from_millis(250));
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
     }
-    let mut child = child;
+
+    let mut child = command.spawn().map_err(|error| format!(
+        "No se pudo iniciar el backend de desarrollo. Comprueba que Deno 2.x esté instalado. Detalle: {error}"
+    ))?;
+    publish_startup(app, "waiting", 38, "Backend iniciado. Esperando a que responda…", false);
+
+    for attempt in 0..STARTUP_TIMEOUT_ATTEMPTS {
+        if backend_responds() {
+            publish_startup(app, "connecting", 88, "Backend conectado. Preparando el espacio de trabajo…", false);
+            return Ok(BackendChild::Debug(child));
+        }
+        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+            return Err(format!("El backend de Veyra terminó durante el arranque ({status}). Revisa logs/veyra-backend.log."));
+        }
+        if attempt > 0 && attempt % 24 == 0 {
+            let progress = (40 + (attempt / 24) as u8 * 5).min(78);
+            publish_startup(app, "waiting", progress, "Veyra sigue preparando sus servicios locales…", false);
+        }
+        thread::sleep(Duration::from_millis(500));
+    }
     let _ = child.kill();
     let _ = child.wait();
-    Err("Veyra no respondió en 127.0.0.1:8765. Comprueba que el puerto esté libre y que Deno pueda iniciar el servidor.".into())
+    Err("El backend tardó más de 120 segundos en responder. Revisa logs/veyra-backend.log y vuelve a intentarlo.".into())
+}
+
+#[cfg(not(debug_assertions))]
+fn start_backend(app: &tauri::AppHandle, root: &Path) -> Result<BackendChild, String> {
+    publish_startup(app, "backend", 22, "Iniciando el backend integrado…", false);
+    if backend_responds() {
+        publish_startup(app, "connecting", 82, "El servicio local ya está disponible. Conectando la interfaz…", false);
+        return Ok(BackendChild::Existing);
+    }
+    if backend_port_is_open() {
+        return Err("El puerto 8765 está ocupado por otra instancia o una versión anterior de Veyra. Cierra esa instancia y vuelve a intentarlo.".into());
+    }
+
+    let mut command = app.shell().sidecar("veyra-backend")
+        .map_err(|e| format!("No se encontró el backend empaquetado de Veyra: {e}"))?
+        .current_dir(root)
+        .env("PORT", PORT.to_string())
+        .env("VEYRA_PROJECT_ROOT", root.to_string_lossy().to_string())
+        .env("VEYRA_PUBLIC_DIR", root.join("public").to_string_lossy().to_string())
+        .set_process_group(true)
+        .kill_on_drop(true);
+    command = command.envs(read_local_credentials(root));
+    let (mut receiver, mut child) = command.spawn()
+        .map_err(|e| format!("No se pudo iniciar el backend integrado: {e}"))?;
+
+    let log_path = root.join("logs").join("veyra-backend.log");
+    tauri::async_runtime::spawn(async move {
+        let mut log = OpenOptions::new().create(true).append(true).open(log_path).ok();
+        while let Some(event) = receiver.recv().await {
+            let line = match event {
+                CommandEvent::Stdout(data) => String::from_utf8_lossy(&data).into_owned(),
+                CommandEvent::Stderr(data) => String::from_utf8_lossy(&data).into_owned(),
+                CommandEvent::Error(error) => format!("sidecar: {error}"),
+                _ => continue,
+            };
+            if let Some(file) = log.as_mut() { let _ = writeln!(file, "{line}"); }
+        }
+    });
+
+    publish_startup(app, "waiting", 38, "Backend integrado iniciado. Esperando respuesta…", false);
+    for attempt in 0..STARTUP_TIMEOUT_ATTEMPTS {
+        if backend_responds() {
+            publish_startup(app, "connecting", 88, "Backend conectado. Preparando el espacio de trabajo…", false);
+            return Ok(BackendChild::Packaged(child));
+        }
+        if attempt > 0 && attempt % 24 == 0 {
+            let progress = (40 + (attempt / 24) as u8 * 5).min(78);
+            publish_startup(app, "waiting", progress, "Veyra sigue preparando sus servicios locales…", false);
+        }
+        thread::sleep(Duration::from_millis(500));
+    }
+    let _ = child.kill();
+    Err("El backend integrado tardó más de 120 segundos en responder. Revisa logs/veyra-backend.log.".into())
+}
+
+fn begin_backend_start(app: tauri::AppHandle, root: PathBuf) -> Result<(), String> {
+    let process = app.state::<BackendProcess>();
+    process.starting.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .map_err(|_| "Veyra ya está intentando iniciar el backend.".to_string())?;
+    drop(process);
+
+    let thread_app = app.clone();
+    let spawn = thread::Builder::new().name("veyra-backend-startup".into()).spawn(move || {
+        publish_startup(&thread_app, "checking", 10, "Comprobando el entorno local…", false);
+        match start_backend(&thread_app, &root) {
+            Ok(child) => {
+                let state = thread_app.state::<BackendProcess>();
+                if let Ok(mut slot) = state.child.lock() { *slot = Some(child); }
+                state.starting.store(false, Ordering::SeqCst);
+                publish_startup(&thread_app, "ready", 100, "Veyra está lista. Abriendo tu espacio de trabajo…", false);
+                thread::sleep(Duration::from_millis(450));
+                if let Some(window) = thread_app.get_webview_window("main") {
+                    let target = format!("http://{HOST}:{PORT}/");
+                    if let Ok(url) = target.parse() { let _ = window.navigate(url); }
+                }
+            }
+            Err(error) => {
+                thread_app.state::<BackendProcess>().starting.store(false, Ordering::SeqCst);
+                publish_startup(&thread_app, "failed", 100, error, true);
+            }
+        }
+    });
+
+    if let Err(error) = spawn {
+        app.state::<BackendProcess>().starting.store(false, Ordering::SeqCst);
+        return Err(format!("No se pudo crear el proceso de inicio: {error}"));
+    }
+    Ok(())
 }
 
 #[tauri::command]
-fn restart_veyra(app: tauri::AppHandle) {
-    // Restart native Tauri process; persistent settings are stored separately and are not reset.
+fn get_startup_status(status: tauri::State<'_, StartupStatus>) -> StartupSnapshot {
+    status.0.lock().map(|snapshot| snapshot.clone()).unwrap_or_else(|_| StartupSnapshot {
+        phase: "failed".into(), progress: 100, message: "No se pudo leer el estado de inicio.".into(), failed: true,
+    })
+}
+
+#[tauri::command]
+fn retry_backend_veyra(app: tauri::AppHandle) -> Result<(), String> {
+    let root = find_project_root()?;
+    begin_backend_start(app, root)
+}
+
+#[tauri::command]
+fn restart_veyra(app: tauri::AppHandle, backend: tauri::State<'_, BackendProcess>) {
+    backend.stop();
     app.request_restart();
+}
+
+#[tauri::command]
+fn minimize_veyra(window: tauri::WebviewWindow) { let _ = window.minimize(); }
+
+#[tauri::command]
+fn toggle_maximize_veyra(window: tauri::WebviewWindow) {
+    if window.is_maximized().unwrap_or(false) { let _ = window.unmaximize(); }
+    else { let _ = window.maximize(); }
+}
+
+#[tauri::command]
+fn is_maximized_veyra(window: tauri::WebviewWindow) -> bool { window.is_maximized().unwrap_or(false) }
+
+#[tauri::command]
+fn toggle_fullscreen_veyra(window: tauri::WebviewWindow) {
+    let fullscreen = window.is_fullscreen().unwrap_or(false);
+    let _ = window.set_fullscreen(!fullscreen);
+}
+
+#[tauri::command]
+fn close_veyra(window: tauri::WebviewWindow) { let _ = window.close(); }
+
+#[tauri::command]
+fn open_veyra_logs() -> Result<(), String> {
+    let root = find_project_root()?;
+    let logs = root.join("logs");
+    fs::create_dir_all(&logs).map_err(|e| format!("No se pudo abrir la carpeta de registros: {e}"))?;
+    #[cfg(windows)]
+    {
+        Command::new("explorer.exe").arg(logs).spawn().map_err(|e| format!("No se pudo abrir el Explorador: {e}"))?;
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    { Err(format!("Carpeta de registros: {}", logs.display())) }
+}
+
+fn read_window_state(root: &Path) -> (f64, f64, bool) {
+    let path = root.join("data").join("window-state.ini");
+    let mut width = 1440.0;
+    let mut height = 920.0;
+    let mut maximized = false;
+    if let Ok(contents) = fs::read_to_string(path) {
+        for line in contents.lines() {
+            let Some((key, value)) = line.split_once('=') else { continue; };
+            match key.trim() {
+                "width" => if let Ok(parsed) = value.trim().parse::<f64>() { if (980.0..=5000.0).contains(&parsed) { width = parsed; } },
+                "height" => if let Ok(parsed) = value.trim().parse::<f64>() { if (680.0..=5000.0).contains(&parsed) { height = parsed; } },
+                "maximized" => maximized = value.trim().eq_ignore_ascii_case("true"),
+                _ => {}
+            }
+        }
+    }
+    (width, height, maximized)
+}
+
+fn save_window_state(window: &tauri::WebviewWindow, root: &Path) {
+    let path = root.join("data").join("window-state.ini");
+    let _ = fs::create_dir_all(root.join("data"));
+    let (mut width, mut height, _) = read_window_state(root);
+    let maximized = window.is_maximized().unwrap_or(false);
+    if !maximized {
+        if let (Ok(size), Ok(scale)) = (window.inner_size(), window.scale_factor()) {
+            let logical = size.to_logical::<f64>(scale);
+            width = logical.width.clamp(980.0, 5000.0);
+            height = logical.height.clamp(680.0, 5000.0);
+        }
+    }
+    let contents = format!("width={width:.0}\nheight={height:.0}\nmaximized={maximized}\n");
+    let _ = fs::write(path, contents);
 }
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![restart_veyra])
+        .plugin(tauri_plugin_shell::init())
+        .manage(BackendProcess::default())
+        .manage(StartupStatus::default())
+        .invoke_handler(tauri::generate_handler![
+            get_startup_status,
+            retry_backend_veyra,
+            restart_veyra,
+            minimize_veyra,
+            toggle_maximize_veyra,
+            is_maximized_veyra,
+            toggle_fullscreen_veyra,
+            close_veyra,
+            open_veyra_logs
+        ])
         .setup(|app| {
-            let child = start_backend().map_err(std::io::Error::other)?;
-            app.manage(BackendProcess(Mutex::new(child)));
-            let url = format!("http://{HOST}:{PORT}/").parse().map_err(std::io::Error::other)?;
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
-                .title("Veyra Studio")
-                .inner_size(1440.0, 920.0)
+            publish_startup(app.handle(), "checking", 5, "Preparando el entorno de escritorio…", false);
+            let root_result = find_project_root();
+            let (width, height, maximized) = match &root_result {
+                Ok(root) => read_window_state(root),
+                Err(_) => (1440.0, 920.0, false),
+            };
+
+            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("startup.html".into()))
+                .title("Veyra")
+                .inner_size(width, height)
                 .min_inner_size(980.0, 680.0)
                 .center()
+                .maximized(maximized)
                 .resizable(true)
+                .decorations(false)
+                .shadow(true)
                 .build()?;
+
+            match root_result {
+                Ok(root) => {
+                    let event_root = root.clone();
+                    let state_window = window.clone();
+                    window.on_window_event(move |event| {
+                        if matches!(event, WindowEvent::CloseRequested { .. }) {
+                            // Solo guarda dimensiones de ventana; no modifica preferencias, Telegram ni credenciales.
+                            save_window_state(&state_window, &event_root);
+                        }
+                    });
+                    if let Err(error) = fs::create_dir_all(root.join("logs")) {
+                        publish_startup(app.handle(), "failed", 100, format!("No se pudo preparar la carpeta de registros: {error}"), true);
+                    } else if let Err(error) = begin_backend_start(app.handle().clone(), root) {
+                        publish_startup(app.handle(), "failed", 100, error, true);
+                    }
+                }
+                Err(error) => publish_startup(app.handle(), "failed", 100, error, true),
+            }
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("No se pudo iniciar Veyra Studio");
+        .expect("No se pudo iniciar Veyra");
 }

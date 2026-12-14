@@ -4,7 +4,7 @@ import type { AppSettings, ProfileMeta } from "./types.ts";
 /** Subcarpeta de trabajo (dentro de la carpeta de descargas) para lo que se envía por Telegram y luego se borra. */
 export const TELEGRAM_TMP_DIR = ".telegram-tmp";
 
-export const PROJECT_ROOT = Deno.cwd();
+export const PROJECT_ROOT = resolve(Deno.env.get("VEYRA_PROJECT_ROOT")?.trim() || Deno.cwd());
 export const DATA_DIR = join(PROJECT_ROOT, "data");
 export const SETTINGS_PATH = join(DATA_DIR, "settings.json");
 export const HISTORY_PATH = join(DATA_DIR, "history.json");

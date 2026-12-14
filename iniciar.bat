@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title Veyra Studio 4.1.0 - Centro Multimedia
+title Veyra 4.3.0 - Centro Multimedia
 cd /d "%~dp0"
 
 where powershell.exe >nul 2>&1
@@ -30,7 +30,7 @@ where yt-dlp >nul 2>&1 || echo [AVISO] yt-dlp no esta en PATH. Las descargas no 
 where ffmpeg >nul 2>&1 || echo [AVISO] FFmpeg no esta en PATH. Studio y las tareas multimedia no funcionaran.
 where ffprobe >nul 2>&1 || echo [AVISO] FFprobe no esta en PATH. El analisis multimedia estara limitado.
 
-echo Iniciando Veyra Studio 4.1.0...
+echo Iniciando Veyra 4.3.0...
 echo Modo local: solo este equipo puede abrir la interfaz (127.0.0.1).
 echo Los permisos declarados se conceden al iniciar; Deno no mostrara preguntas interactivas.
 start "" cmd /c "timeout /t 2 /nobreak >nul && start http://127.0.0.1:8765"

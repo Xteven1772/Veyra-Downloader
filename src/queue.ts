@@ -54,6 +54,14 @@ interface ActiveProcess {
   cancelled: boolean;
 }
 
+/** Read the mutable job state through a function so TypeScript does not
+ * incorrectly keep a pre-await status narrowing across asynchronous work.
+ * Cancellation can be requested by another request while this job is awaiting.
+ */
+function isJobCancelled(job: QueueJob): boolean {
+  return job.status === "cancelled";
+}
+
 export class DownloadQueue {
   private jobs: QueueJob[] = [];
   private active = new Map<string, ActiveProcess>();
@@ -482,7 +490,7 @@ export class DownloadQueue {
 
       const plan = await createStudioOperationPlan(settings.downloadsDir, sourceRelative, operation);
       outputPath = plan.outputPath;
-      if (job.status === "cancelled") return;
+      if (isJobCancelled(job)) return;
 
       let duration = 0;
       const ext = extname(plan.inputPath).toLowerCase();
@@ -504,11 +512,11 @@ export class DownloadQueue {
           probeChild.status,
         ]);
         if (this.active.get(job.id) === probeState) this.active.delete(job.id);
-        if (probeState.cancelled || job.status === "cancelled") return;
+        if (probeState.cancelled || isJobCancelled(job)) return;
         this.starting.add(job.id);
         if (status.success) duration = Number(stdout.trim()) || 0;
       }
-      if (job.status === "cancelled") return;
+      if (isJobCancelled(job)) return;
 
       const result = await this.runFfmpegPhase(
         job,
@@ -518,7 +526,7 @@ export class DownloadQueue {
         0,
         99,
       );
-      if (result.cancelled || job.status === "cancelled") return;
+      if (result.cancelled || isJobCancelled(job)) return;
       if (!result.success) throw new Error(result.error || "FFmpeg no pudo completar la operación.");
 
       const outputStat = await Deno.stat(outputPath).catch(() => null);
@@ -554,7 +562,7 @@ export class DownloadQueue {
       if (outputPath) await Deno.remove(outputPath).catch(() => {});
     } finally {
       this.starting.delete(job.id);
-      if (job.status === "cancelled" && outputPath) await Deno.remove(outputPath).catch(() => {});
+      if (isJobCancelled(job) && outputPath) await Deno.remove(outputPath).catch(() => {});
       this.scheduleSave();
       this.broadcast({ type: "job_update", job: { ...job } });
       this.pump();
@@ -573,11 +581,11 @@ export class DownloadQueue {
       this.broadcast({ type: "job_update", job: { ...job } });
 
       for (let index = 0; index < steps.length; index++) {
-        if (job.status === "cancelled") return;
+        if (isJobCancelled(job)) return;
         const operation = steps[index];
         const plan = await createStudioOperationPlan(settings.downloadsDir, currentRelative, operation);
         activeOutput = plan.outputPath;
-        if (job.status === "cancelled") return;
+        if (isJobCancelled(job)) return;
         const span = 100 / steps.length;
         job.phase = `Workflow · paso ${index + 1}/${steps.length}: ${studioOperationLabel(operation)}`;
         job.progress = Math.max(job.progress, index * span);
@@ -598,7 +606,7 @@ export class DownloadQueue {
           probeChild.status,
         ]);
         if (this.active.get(job.id) === probeState) this.active.delete(job.id);
-        if (probeState.cancelled || job.status === "cancelled") return;
+        if (probeState.cancelled || isJobCancelled(job)) return;
         this.starting.add(job.id);
         if (probeStatus.success) duration = Number(probeOut.trim()) || 0;
 
@@ -606,7 +614,7 @@ export class DownloadQueue {
           job, plan.args, `Workflow · ${index + 1}/${steps.length} · ${studioOperationLabel(operation)}`,
           duration, index * span, span,
         );
-        if (result.cancelled || job.status === "cancelled") return;
+        if (result.cancelled || isJobCancelled(job)) return;
         if (!result.success) throw new Error(result.error || `Falló el paso ${index + 1}: ${operation}.`);
         const outputStat = await Deno.stat(plan.outputPath).catch(() => null);
         if (!outputStat?.isFile || outputStat.size <= 0) throw new Error(`El paso ${index + 1} no generó una salida válida.`);
@@ -638,7 +646,7 @@ export class DownloadQueue {
       if (activeOutput) await Deno.remove(activeOutput).catch(() => {});
     } finally {
       this.starting.delete(job.id);
-      if (job.status === "cancelled" && activeOutput) await Deno.remove(activeOutput).catch(() => {});
+      if (isJobCancelled(job) && activeOutput) await Deno.remove(activeOutput).catch(() => {});
       this.scheduleSave();
       this.broadcast({ type: "job_update", job: { ...job } });
       this.pump();
@@ -656,17 +664,17 @@ export class DownloadQueue {
       this.broadcast({ type: "job_update", job: { ...job } });
 
       const inputPath = await resolveSafeExistingDownloadPath(settings.downloadsDir, sourceRelative);
-      if (job.status === "cancelled") return;
+      if (isJobCancelled(job)) return;
       if (!inputPath) throw new Error("La ruta del vídeo no es válida o sale de la biblioteca de Veyra.");
       const inputStat = await Deno.stat(inputPath).catch(() => null);
-      if (job.status === "cancelled") return;
+      if (isJobCancelled(job)) return;
       if (!inputStat?.isFile) throw new Error("No se encontró el vídeo seleccionado.");
       const videoExtensions = new Set([".mp4", ".webm", ".mkv", ".mov", ".m4v", ".avi"]);
       if (!videoExtensions.has(extname(inputPath).toLowerCase())) {
         throw new Error("La compresión requiere un archivo de vídeo compatible.");
       }
 
-      if (job.status === "cancelled") return;
+      if (isJobCancelled(job)) return;
       // Track FFprobe as an active process so cancellation also works during preflight.
       const probeChild = new Deno.Command("ffprobe", {
         args: ["-v", "error", "-show_entries", "format=duration:stream=codec_type", "-of", "json", inputPath],
@@ -682,7 +690,7 @@ export class DownloadQueue {
         probeChild.status,
       ]);
       if (this.active.get(job.id) === probeState) this.active.delete(job.id);
-      if (probeState.cancelled || job.status === "cancelled") return;
+      if (probeState.cancelled || isJobCancelled(job)) return;
       // Reserve the same queue slot between FFprobe and the first FFmpeg pass.
       this.starting.add(job.id);
       if (!probeStatus.success) {
@@ -699,9 +707,9 @@ export class DownloadQueue {
 
       const compressionOptions = job.compressionOptions ?? { profile: "balanced" as const };
       const plan = buildCompressionPlan(duration, hasAudio, compressionOptions);
-      if (job.status === "cancelled") return;
+      if (isJobCancelled(job)) return;
       const outputDir = await ensureSafeDownloadDirectory(settings.downloadsDir, "Estudio/Videos");
-      if (job.status === "cancelled") return;
+      if (isJobCancelled(job)) return;
       const stem = basename(inputPath, extname(inputPath))
         .replace(/[<>:"/\\|?*\x00-\x1f]+/g, "_")
         .replace(/\s+/g, " ").trim().slice(0, 80) || "video";
@@ -765,7 +773,7 @@ export class DownloadQueue {
       }
 
       const outputStat = await Deno.stat(outputPath).catch(() => null);
-      if (job.status === "cancelled") return;
+      if (isJobCancelled(job)) return;
       if (!outputStat?.isFile || outputStat.size <= 0) throw new Error("La compresión terminó, pero el archivo generado está vacío.");
       const targetMet = !plan.targetBytes || outputStat.size <= plan.targetBytes;
       job.outputFile = relativeOutput;
@@ -797,7 +805,7 @@ export class DownloadQueue {
       this.emitLog(job.id, `✗ ${job.error}`, "error");
     } finally {
       this.starting.delete(job.id);
-      if (job.status === "cancelled" && outputPath) await Deno.remove(outputPath).catch(() => {});
+      if (isJobCancelled(job) && outputPath) await Deno.remove(outputPath).catch(() => {});
       if (passLogPath) {
         for (const suffix of ["", ".log", ".log.mbtree", "-0.log", "-0.log.mbtree"]) {
           await Deno.remove(`${passLogPath}${suffix}`).catch(() => {});
@@ -817,7 +825,7 @@ export class DownloadQueue {
     progressStart: number,
     progressSpan: number,
   ): Promise<{ success: boolean; cancelled: boolean; error?: string }> {
-    if (job.status === "cancelled") return { success: false, cancelled: true };
+    if (isJobCancelled(job)) return { success: false, cancelled: true };
     job.status = "processing";
     job.phase = phase;
     this.broadcast({ type: "job_update", job: { ...job } });
@@ -890,7 +898,7 @@ export class DownloadQueue {
     await Promise.all([readProgress(), readErrors()]);
     const status = await child.status;
     if (this.active.get(job.id) === procState) this.active.delete(job.id);
-    if (procState.cancelled || job.status === "cancelled") return { success: false, cancelled: true };
+    if (procState.cancelled || isJobCancelled(job)) return { success: false, cancelled: true };
     // Keep this job's concurrency slot while its next phase/final validation starts.
     this.starting.add(job.id);
     return {

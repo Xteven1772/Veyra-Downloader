@@ -2575,3 +2575,34 @@ html[data-veyra-background="solid"] body, html[data-veyra-background="linear"] b
 .dev-tool-indicator { width:7px; height:7px; border-radius:50%; background:#7d8795; }
 .dev-tool-btn.is-active .dev-tool-indicator { background:#34d399; box-shadow:0 0 8px rgba(52,211,153,.55); }
 @media (max-width:700px) { .dev-tool-label { display:none; } .dev-tool-btn { width:34px; justify-content:center; padding:0; } }
+
+
+/* Veyra 4.2 · Native desktop frame (Tauri) */
+.desktop-titlebar { display: none; }
+body.is-tauri-desktop .desktop-titlebar {
+  grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center; justify-content: space-between;
+  height: 42px; min-height: 42px; margin: -16px -24px 0; padding: 0 8px 0 19px;
+  border-bottom: 1px solid rgba(178,153,255,.12);
+  background: rgba(9,8,20,.88); backdrop-filter: blur(18px);
+  user-select: none; -webkit-user-select: none;
+}
+.desktop-titlebar-drag { display: flex; align-items: center; gap: 9px; flex: 1; height: 100%; min-width: 0; cursor: grab; color: #e8dcff; font-size: .68rem; font-weight: 850; letter-spacing: .18em; }
+.desktop-titlebar-drag img { border-radius: 5px; filter: drop-shadow(0 0 8px rgba(169,130,255,.3)); }
+.desktop-titlebar-caption { margin-left: 5px; color: #77718e; font-size: .56rem; font-weight: 650; letter-spacing: .12em; }
+.desktop-titlebar-mode { display: inline-flex; align-items: center; gap: 6px; margin-left: 18px; padding: 5px 8px; border: 1px solid rgba(157,118,255,.16); border-radius: 7px; color: #9386aa; font-size: .52rem; font-weight: 800; letter-spacing: .12em; }
+.desktop-titlebar-mode-dot { width: 5px; height: 5px; border-radius: 50%; background: #62d5aa; box-shadow: 0 0 8px rgba(98,213,170,.65); }
+.desktop-window-controls { display: flex; align-items: center; gap: 3px; height: 100%; }
+.desktop-window-controls button { width: 43px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 7px; background: transparent; color: #beb4d4; font: 500 1.15rem/1 "Segoe UI", sans-serif; cursor: pointer; transition: background .14s ease, color .14s ease; }
+.desktop-window-controls button:hover { background: rgba(255,255,255,.09); color: #fff; }
+.desktop-window-controls button.is-close:hover { background: #d83c57; color: #fff; }
+.desktop-window-controls button:focus-visible { outline: 2px solid #b69aff; outline-offset: -3px; }
+body.is-tauri-desktop:fullscreen .desktop-titlebar { margin-top: 0; }
+body.is-tauri-desktop .mini-nav { grid-row: 2 / span 12; top: 14px; height: calc(100dvh - 56px); min-height: calc(100dvh - 56px); }
+body.is-tauri-desktop .app-frame > main, body.is-tauri-desktop .app-frame > section.sub-stage { grid-row: 2; }
+body.is-tauri-desktop .app-frame { padding-top: 16px; }
+@media (max-width: 820px) {
+  body.is-tauri-desktop .desktop-titlebar { margin-left: -12px; margin-right: -12px; padding-left: 12px; }
+  body.is-tauri-desktop .desktop-titlebar-caption, body.is-tauri-desktop .desktop-titlebar-mode { display: none; }
+  body.is-tauri-desktop .mini-nav { grid-row: 2 / span 12; top: 0; height: auto; min-height: 0; }
+  body.is-tauri-desktop .app-frame > main, body.is-tauri-desktop .app-frame > section.sub-stage { grid-row: auto; }
+}

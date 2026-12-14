@@ -1,7 +1,21 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permisos mínimos para la ventana principal de Veyra Studio.",
-  "windows": ["main"],
-  "permissions": ["core:default"]
+  "description": "Permite al contenido local de Veyra usar las funciones nativas de ventana y limita shell al sidecar firmado/configurado.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    {
+      "identifier": "shell:allow-execute",
+      "allow": [
+        {
+          "name": "binaries/veyra-backend",
+          "sidecar": true,
+          "args": true
+        }
+      ]
+    }
+  ]
 }

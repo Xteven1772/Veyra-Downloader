@@ -34,7 +34,7 @@ Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 $form = New-Object System.Windows.Forms.Form
-$form.Text = 'Veyra Studio · Configuración inicial'
+$form.Text = 'Veyra · Configuración inicial'
 $form.StartPosition = 'CenterScreen'
 $form.Size = New-Object System.Drawing.Size(590, 490)
 $form.MinimumSize = $form.Size
@@ -130,7 +130,7 @@ $save.Add_Click({
     return
   }
   $content = @(
-    '# Credenciales privadas de Veyra Studio. No compartas este archivo.',
+    '# Credenciales privadas de Veyra. No compartas este archivo.',
     "TELEGRAM_BOT_TOKEN=$token",
     "TELEGRAM_ALLOWED_IDS=$ids",
     "GIPHY_API_KEY=$giphy",

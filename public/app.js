@@ -1,3 +1,36 @@
+// Controles nativos de ventana: solo aparecen dentro del shell de escritorio Tauri.
+const veyraNativeInvoke = window.__TAURI__?.core?.invoke;
+if (typeof veyraNativeInvoke === "function") {
+  document.body.classList.add("is-tauri-desktop");
+  const bindNativeWindowButton = (id, command) => {
+    document.getElementById(id)?.addEventListener("click", async (event) => {
+      event.stopPropagation();
+      try { await veyraNativeInvoke(command); }
+      catch (error) { console.error("No se pudo ejecutar el control de ventana:", error); }
+    });
+  };
+  bindNativeWindowButton("desktop-minimize-btn", "minimize_veyra");
+  const maximizeButton = document.getElementById("desktop-maximize-btn");
+  bindNativeWindowButton("desktop-maximize-btn", "toggle_maximize_veyra");
+  bindNativeWindowButton("desktop-fullscreen-btn", "toggle_fullscreen_veyra");
+  bindNativeWindowButton("desktop-close-btn", "close_veyra");
+  const syncNativeMaximizeState = async () => {
+    if (!maximizeButton) return;
+    try {
+      const maximized = await veyraNativeInvoke("is_maximized_veyra");
+      maximizeButton.textContent = maximized ? "❐" : "□";
+      maximizeButton.title = maximized ? "Restaurar ventana" : "Maximizar ventana";
+      maximizeButton.setAttribute("aria-label", maximizeButton.title);
+    } catch (error) { console.debug("No se pudo consultar el estado de la ventana:", error); }
+  };
+  void syncNativeMaximizeState();
+  window.addEventListener("resize", () => window.setTimeout(syncNativeMaximizeState, 100));
+  document.getElementById("desktop-titlebar")?.addEventListener("dblclick", (event) => {
+    if (event.target.closest("button")) return;
+    void veyraNativeInvoke("toggle_maximize_veyra").catch((error) => console.error(error));
+  });
+}
+
 
 // Migración transparente de preferencias de Neon Matrix Studio a Veyra.
 for (const oldKey of [
@@ -2649,6 +2682,11 @@ function wireEvents() {
       event.preventDefault();
       reloadInProgress = true;
       window.location.reload();
+      return;
+    }
+    if (event.key === "F11" && typeof window.__TAURI__?.core?.invoke === "function") {
+      event.preventDefault();
+      void window.__TAURI__.core.invoke("toggle_fullscreen_veyra");
       return;
     }
     if (event.altKey && event.shiftKey && event.key.toLowerCase() === "d") {

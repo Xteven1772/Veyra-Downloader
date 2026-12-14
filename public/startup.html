@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b0816" />
+  <title>Iniciando Veyra</title>
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="stylesheet" href="/startup.css" />
+</head>
+<body>
+  <div class="startup-noise" aria-hidden="true"></div>
+  <main class="startup-window">
+    <header class="startup-topbar">
+      <div class="startup-brand-mini" data-tauri-drag-region><img src="/icon.svg" alt="" /><span>VEYRA</span><i></i><small>DESKTOP</small></div>
+      <span class="startup-topbar-caption" data-tauri-drag-region>YOUR MEDIA, YOUR UNIVERSE</span>
+      <div class="startup-window-controls" aria-label="Controles de ventana">
+        <button id="startup-minimize" type="button" aria-label="Minimizar" title="Minimizar">−</button>
+        <button id="startup-maximize" type="button" aria-label="Maximizar o restaurar" title="Maximizar o restaurar">□</button>
+        <button id="startup-close" class="is-close" type="button" aria-label="Cerrar Veyra" title="Cerrar Veyra">×</button>
+      </div>
+    </header>
+
+    <section class="startup-content" aria-live="polite">
+      <div class="startup-orbit" aria-hidden="true">
+        <div class="orbit orbit-one"></div>
+        <div class="orbit orbit-two"></div>
+        <div class="orbit orbit-three"></div>
+        <div class="startup-core"><img src="/icon.svg" alt="" /></div>
+        <span class="orbit-spark spark-one"></span><span class="orbit-spark spark-two"></span>
+      </div>
+
+      <div class="startup-heading">
+        <p class="startup-eyebrow"><span></span> PERSONAL MEDIA WORKSPACE</p>
+        <h1>Veyra<span>.</span></h1>
+        <p class="startup-tagline">Your media, your universe.</p>
+      </div>
+
+      <div class="startup-status-card">
+        <div class="startup-status-line">
+          <span id="startup-phase-label">PREPARANDO EL ENTORNO</span>
+          <span id="startup-progress-label">5%</span>
+        </div>
+        <div class="startup-progress-track"><span id="startup-progress-bar"></span></div>
+        <p id="startup-message">Preparando el entorno de escritorio…</p>
+        <div class="startup-steps" aria-label="Etapas de inicio">
+          <span data-step="checking" class="is-current"><i></i> Entorno</span>
+          <span data-step="backend"><i></i> Backend</span>
+          <span data-step="waiting"><i></i> Servicios</span>
+          <span data-step="connecting"><i></i> Conexión</span>
+          <span data-step="ready"><i></i> Listo</span>
+        </div>
+      </div>
+
+      <section id="startup-error" class="startup-error" hidden>
+        <div class="startup-error-icon">!</div>
+        <div class="startup-error-copy">
+          <strong>No se pudo completar el inicio</strong>
+          <p id="startup-error-message">Comprueba los registros e inténtalo de nuevo.</p>
+        </div>
+        <div class="startup-error-actions">
+          <button id="startup-retry" class="startup-button primary" type="button">↻ Reintentar</button>
+          <button id="startup-logs" class="startup-button secondary" type="button">Ver registros</button>
+        </div>
+      </section>
+
+      <footer class="startup-footer">
+        <span><i></i> LOCAL · PRIVADO</span>
+        <span id="startup-elapsed">INICIANDO · 0 S</span>
+        <span>VEYRA 4.3.0</span>
+      </footer>
+    </section>
+  </main>
+  <script src="/startup.js"></script>
+</body>
+</html>

@@ -1,0 +1,36 @@
+VEYRA 4.2.0 — INTEGRACIÓN DE ESCRITORIO
+
+INSTALACIÓN DEL PARCHE
+1. Cierra Veyra y cualquier servidor anterior que esté usando el puerto 8765.
+2. Extrae el contenido de este ZIP dentro de la carpeta principal del proyecto Veyra.
+3. Conserva las rutas de carpetas del ZIP y acepta reemplazar únicamente los archivos incluidos.
+4. No borres ni reemplaces manualmente .env, data/, downloads/ ni tus carpetas de trabajo.
+5. Inicia Veyra haciendo doble clic en iniciar-veyra.vbs.
+
+QUÉ CAMBIA
+- Ventana Tauri sin marco del sistema, con barra de título propia.
+- Controles para minimizar, maximizar/restaurar y cerrar.
+- La barra de título permite arrastrar la ventana y hacer doble clic para maximizar/restaurar.
+- El lanzador oculta CMD y registra los errores en logs/desktop-launch.log.
+- El backend de desarrollo se ejecuta en segundo plano y registra su salida en logs/veyra-backend.log.
+- La configuración de Telegram y GIPHY sigue en el mismo archivo .env. El lanzador no reemplaza un .env existente.
+- Los datos y preferencias siguen en sus ubicaciones actuales: data/, downloads/, localStorage e IndexedDB.
+
+REQUISITOS PARA DESARROLLO
+- Windows x64.
+- Deno 2.x.
+- Rust estable con Cargo y destino x86_64-pc-windows-msvc.
+- Tauri CLI 2 (si no está instalado: cargo install tauri-cli --version "^2").
+- Microsoft Edge WebView2 Runtime.
+- FFmpeg, FFprobe y yt-dlp disponibles en PATH para las funciones multimedia. gallery-dl sigue siendo opcional.
+
+IMPORTANTE
+Esta entrega es el primer bloque de integración de escritorio. En modo desarrollo, Tauri administra un proceso Deno oculto para conservar el flujo de edición y recarga. La ruta de producción está preparada para usar un backend compilado como sidecar, pero todavía debe validarse con una compilación release en Windows.
+
+No se incluye aún un instalador ni un paquete portable independiente. Por ahora conserva la carpeta del proyecto. Los ejecutables multimedia externos (FFmpeg, FFprobe, yt-dlp y gallery-dl) siguen siendo dependencias separadas.
+
+Si no abre:
+- Revisa logs/desktop-launch.log.
+- Revisa logs/veyra-backend.log.
+- Asegúrate de que otra instancia de Veyra no esté ocupando 127.0.0.1:8765.
+- Si falta Tauri CLI, ejecuta el comando de instalación indicado arriba.

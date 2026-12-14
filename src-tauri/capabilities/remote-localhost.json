@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "veyra-local-backend",
+  "description": "Permite a la interfaz local servida por el backend acceder a los comandos nativos de la ventana, sin habilitar la API de ejecución de procesos del plugin shell.",
+  "windows": ["main"],
+  "remote": {
+    "urls": [
+      "http://127.0.0.1:8765/**",
+      "http://localhost:8765/**"
+    ]
+  },
+  "permissions": [
+    "core:default"
+  ]
+}
