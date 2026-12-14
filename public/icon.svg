@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="violet" x1="12%" y1="0%" x2="90%" y2="100%">
+      <stop offset="0" stop-color="#f0c8ff"/>
+      <stop offset=".48" stop-color="#a78bfa"/>
+      <stop offset="1" stop-color="#38bdf8"/>
+    </linearGradient>
+    <radialGradient id="glow"><stop stop-color="#8b5cf6" stop-opacity=".5"/><stop offset="1" stop-color="#080914" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="128" height="128" rx="30" fill="#090b18"/>
+  <circle cx="64" cy="64" r="56" fill="url(#glow)"/>
+  <rect x="5" y="5" width="118" height="118" rx="27" fill="none" stroke="url(#violet)" stroke-opacity=".7" stroke-width="2"/>
+  <path d="M29 31 57 91 75 91 103 31" fill="none" stroke="url(#violet)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M44 48 64 67 84 48" fill="none" stroke="#f8f5ff" stroke-opacity=".92" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <ellipse cx="64" cy="64" rx="48" ry="17" transform="rotate(-34 64 64)" fill="none" stroke="#67e8f9" stroke-opacity=".55" stroke-width="1.5"/>
+  <circle cx="101" cy="39" r="4" fill="#67e8f9"/>
+</svg>

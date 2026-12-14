@@ -1,0 +1,14 @@
+[package]
+name = "veyra-studio"
+version = "4.1.0"
+description = "Veyra Studio — Your media, your universe"
+authors = ["Veyra Studio"]
+license = "MIT"
+edition = "2021"
+build = "build.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }

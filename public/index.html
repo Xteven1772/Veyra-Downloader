@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#a66be8" />
+  <title>Veyra Studio 4.1 — Your media, your universe</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <canvas id="matrix-canvas" aria-hidden="true"></canvas>
+  <div id="toast-region" class="toast-region" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <div class="app-frame">
+    <!-- Minimalist Top Navigation -->
+    <header class="mini-nav">
+      <div class="nav-brand">
+        <img src="/icon.svg" alt="" width="34" height="34" class="nav-logo" />
+        <div class="nav-brand-copy">
+          <span class="nav-title">VEYRA</span>
+          <span class="nav-subtitle">YOUR MEDIA, YOUR UNIVERSE.</span>
+          <span class="nav-edition">PERSONAL MEDIA WORKSPACE</span>
+        </div>
+        <span id="ws-badge" class="ws-dot is-connecting" title="Conectando…" role="status" aria-live="polite">
+          <span class="sr-only" id="ws-label">Conectando…</span>
+        </span>
+      </div>
+
+      <nav class="nav-pills" aria-label="Navegación principal">
+        <span class="nav-section-label">workspace</span>
+        <button id="nav-home" type="button" class="nav-pill is-active"><span class="nav-icon" aria-hidden="true">⌂</span><span class="nav-label">descargar</span></button>
+        <button id="nav-queue" type="button" class="nav-pill"><span class="nav-icon" aria-hidden="true">≋</span><span class="nav-label">cola</span><span id="queue-count-badge" class="pill-count">0</span></button>
+        <button id="nav-library" type="button" class="nav-pill"><span class="nav-icon" aria-hidden="true">▦</span><span class="nav-label">biblioteca</span><span id="library-count-badge" class="pill-count">0</span></button>
+        <span class="nav-section-label nav-section-tools">creación y utilidades</span>
+        <button id="nav-studio" type="button" class="nav-pill"><span class="nav-icon" aria-hidden="true">✧</span><span class="nav-label">studio multimedia</span></button>
+        <button id="nav-automation" type="button" class="nav-pill"><span class="nav-icon" aria-hidden="true">◷</span><span class="nav-label">automatizaciones</span></button>
+        <button id="nav-giphy" type="button" class="nav-pill"><span class="nav-icon" aria-hidden="true">▧</span><span class="nav-label">gif studio</span></button>
+        <span class="nav-section-label nav-section-system">sistema</span>
+        <button id="nav-system" type="button" class="nav-pill"><span class="nav-icon" aria-hidden="true">◈</span><span class="nav-label">diagnóstico y espacio</span></button>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <span class="sidebar-bottom-mark"><span class="ws-dot is-online"></span> entorno personal</span>
+        <span class="sidebar-version">VEYRA STUDIO · 4.1.0</span>
+      </div>
+
+      <div class="nav-tools">
+        <button id="mini-window-btn" type="button" class="icon-btn" title="Abrir mini ventana de control" aria-label="Abrir mini ventana de control">↗</button>
+        <button id="mini-mode-btn" type="button" class="icon-btn" title="Alternar modo compacto" aria-label="Alternar modo compacto">▣</button>
+        <button id="toggle-rain-btn" type="button" class="icon-btn" title="Alternar lluvia Matrix" aria-label="Alternar lluvia Matrix">
+          <span aria-hidden="true">◈</span>
+        </button>
+        <button id="auto-reload-btn" type="button" class="dev-tool-btn is-active" title="La recarga automática está activa" aria-label="Desactivar recarga automática" aria-pressed="true"><span class="dev-tool-indicator" aria-hidden="true"></span><span class="dev-tool-label">Auto</span></button>
+        <button id="reload-app-btn" type="button" class="icon-btn" title="Recargar interfaz manualmente (Ctrl + R)" aria-label="Recargar interfaz"><span aria-hidden="true">↻</span></button>
+        <button id="restart-app-btn" type="button" class="icon-btn" title="Reiniciar Veyra completamente (Ctrl + Shift + R)" aria-label="Reiniciar Veyra completamente"><span aria-hidden="true">⟳</span></button>
+        <button id="settings-btn" type="button" class="icon-btn" aria-controls="settings-dialog" aria-expanded="false" title="Panel de ajustes" aria-label="Abrir panel lateral de ajustes">
+          <span aria-hidden="true">⚙</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- View 1: Cobalt-style Centered Hero Downloader -->
+    <main id="view-home" class="center-stage">
+      <section class="hero-block" aria-labelledby="hero-heading">
+        <div class="workspace-topbar">
+          <div class="workspace-heading">
+            <span class="workspace-kicker">PERSONAL WORKSPACE <span class="workspace-kicker-dot"></span> OVERVIEW</span>
+            <h2>Tu espacio creativo</h2>
+            <p>Todo lo que haces con tus archivos, en un solo lugar.</p>
+          </div>
+          <div class="workspace-top-actions">
+            <span class="workspace-local-pill"><span class="ws-dot is-online"></span> Local · privado</span>
+            <button id="home-customize-btn" type="button" class="btn-mini workspace-customize-btn">✦ Personalizar</button>
+          </div>
+        </div>
+        <div class="hero-head">
+          <div class="hero-copy">
+            <div class="hero-eyebrow"><span class="hero-orbit" aria-hidden="true"></span> PERSONAL MEDIA UNIVERSE <span class="hero-live">LOCAL · PRIVATE</span></div>
+            <h1 id="hero-heading">Your media.<br><span>Your universe.</span></h1>
+            <p class="hero-sub">Descarga, transforma y organiza todo tu contenido desde un solo espacio creativo.</p>
+          </div>
+          <div class="hero-visual" aria-hidden="true">
+            <div class="hero-visual-ring"></div>
+            <img src="/veyra-avatar.svg" alt="" />
+            <span class="visual-chip visual-chip-top">MEDIA CORE · 01</span>
+            <span class="visual-chip visual-chip-bottom">CREATIVE SYSTEM</span>
+          </div>
+        </div>
+
+        <form id="inspect-form" class="cobalt-input-wrap" novalidate>
+          <label for="url-input" class="sr-only">Pega el enlace de video, canción o playlist</label>
+          <input
+            id="url-input"
+            type="url"
+            inputmode="url"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+            enterkeyhint="go"
+            placeholder="Pega un enlace de YouTube, TikTok, Instagram, X…"
+            required
+          />
+          <div class="input-actions">
+            <button id="paste-btn" type="button" class="input-icon-btn" title="Pegar del portapapeles" aria-label="Pegar">
+              📋
+            </button>
+            <button id="inspect-btn" type="submit" class="input-icon-btn" title="Analizar enlace / playlist" aria-label="Analizar enlace">
+              🔎
+            </button>
+            <button id="enqueue-btn" type="button" class="go-btn" title="Descargar / Enviar a cola">
+              <span id="enqueue-btn-text">&gt;&gt;</span>
+            </button>
+          </div>
+        </form>
+        <p class="quick-capture-hint">Pega un enlace y elige el formato de salida. <span class="hint-divider">·</span> Atajo <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>D</kbd> para capturar un enlace · también puedes arrastrarlo aquí</p>
+
+        <div id="inspect-feedback" class="feedback-banner hidden" role="alert"></div>
+
+        <!-- Compact Profile Pills -->
+        <div class="strip-row">
+          <div id="profiles-grid" class="profile-strip" role="radiogroup" aria-label="Perfil rápido"></div>
+        </div>
+        <div class="saved-profile-tools">
+          <button id="save-profile-btn" type="button" class="btn-mini">＋ guardar configuración como perfil</button>
+          <div id="saved-profiles-grid" class="profile-strip saved-profiles-grid" aria-label="Perfiles personalizados"></div>
+        </div>
+
+        <!-- Clean Utility Strip (ZIP switch only appears when downloading playlist / >1 file) -->
+        <div class="utility-strip">
+          <div id="delivery-switch-wrap" class="delivery-switch hidden" role="group" aria-label="Modo de entrega para múltiples archivos">
+            <button id="delivery-individual-btn" type="button" class="seg-btn is-active" data-delivery="individual">
+              📄 individuales
+            </button>
+            <button id="delivery-zip-btn" type="button" class="seg-btn" data-delivery="zip">
+              📦 .zip
+            </button>
+          </div>
+
+          <button id="pro-toggle-btn" type="button" class="seg-btn" aria-expanded="false" aria-controls="pro-drawer">
+            🛠️ opciones pro
+          </button>
+        </div>
+
+        <!-- Progressive Disclosure: Opciones Pro -->
+        <div id="pro-drawer" class="pro-drawer hidden">
+          <div class="pro-grid">
+            <div class="field">
+              <label for="opt-resolution">límite de video</label>
+              <select id="opt-resolution">
+                <option value="1080p60" selected>1080p • 60fps (predeterminado)</option>
+                <option value="720p60">720p • 60fps</option>
+                <option value="480p">480p</option>
+                <option value="best">máxima disponible</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="opt-clip-start">recorte (inicio → fin)</label>
+              <div class="clip-row">
+                <input id="opt-clip-start" type="text" placeholder="00:30" aria-label="Tiempo de inicio" />
+                <span aria-hidden="true">→</span>
+                <input id="opt-clip-end" type="text" placeholder="02:15" aria-label="Tiempo de fin" />
+              </div>
+            </div>
+
+            <label class="toggle-item">
+              <input id="opt-metadata" type="checkbox" checked />
+              <span>carátula JPG + metadatos ID3</span>
+            </label>
+            <label class="toggle-item">
+              <input id="opt-organize" type="checkbox" />
+              <span>carpetas Artista / Álbum</span>
+            </label>
+            <label class="toggle-item">
+              <input id="opt-archive" type="checkbox" />
+              <span>saltar duplicados en playlist</span>
+            </label>
+            <label class="toggle-item">
+              <input id="opt-sponsorblock" type="checkbox" />
+              <span>SponsorBlock (quitar intros/ads)</span>
+            </label>
+            <label class="toggle-item">
+              <input id="opt-subtitles" type="checkbox" />
+              <span>subtítulos (ES / EN)</span>
+            </label>
+            <label class="toggle-item">
+              <input id="opt-split-chapters" type="checkbox" />
+              <span>dividir por capítulos</span>
+            </label>
+            <label class="toggle-item">
+              <input id="opt-allow-playlist" type="checkbox" />
+              <span>permitir playlist sin analizar</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Preview / Playlist Selector -->
+        <div id="preview-card" class="preview-card hidden">
+          <div class="preview-main">
+            <img id="preview-thumb" class="preview-thumb" src="/icon.svg" alt="Miniatura del contenido" />
+            <div class="preview-info">
+              <div class="preview-badges">
+                <span id="preview-extractor" class="chip chip-accent">Web</span>
+                <span id="preview-duration" class="chip">00:00</span>
+                <span id="preview-kind" class="chip">Individual</span>
+              </div>
+              <h2 id="preview-title">Título</h2>
+              <p id="preview-uploader" class="muted"></p>
+            </div>
+            <button id="preview-clear-btn" type="button" class="btn-mini" title="Cerrar vista previa" aria-label="Cerrar vista previa">✕</button>
+          </div>
+
+          <div id="playlist-box" class="playlist-box hidden">
+            <div class="playlist-toolbar">
+              <span class="playlist-stats">
+                <strong id="playlist-count-label">0 pistas</strong>
+                <span id="playlist-selected-label" class="muted">0 seleccionadas</span>
+              </span>
+              <div class="playlist-controls">
+                <input
+                  id="playlist-filter"
+                  type="search"
+                  autocorrect="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  placeholder="filtrar pistas..."
+                  aria-label="Filtrar pistas de la playlist"
+                />
+                <button id="select-all-btn" type="button" class="btn-mini">todas</button>
+                <button id="select-none-btn" type="button" class="btn-mini">ninguna</button>
+              </div>
+            </div>
+            <ul id="playlist-entries" class="playlist-entries"></ul>
+          </div>
+
+          <button id="preview-download-btn" type="button" class="btn-primary-slim">
+            ⬇ <span id="preview-download-label">enviar a la cola</span>
+          </button>
+        </div>
+
+        <!-- Slim live activity strip directly on home screen -->
+        <div id="home-live-strip" class="home-live-strip hidden" aria-live="polite"></div>
+
+        <section class="home-insights" aria-label="Resumen del espacio">
+          <article class="insight-tile insight-queue">
+            <span class="insight-icon" aria-hidden="true">≋</span>
+            <div><span class="insight-label">En actividad</span><strong id="home-queue-stat">0</strong><small>tareas en cola</small></div>
+          </article>
+          <article class="insight-tile insight-library">
+            <span class="insight-icon" aria-hidden="true">▦</span>
+            <div><span class="insight-label">Tu biblioteca</span><strong id="home-library-stat">0</strong><small>archivos organizados</small></div>
+          </article>
+          <article class="insight-tile insight-done">
+            <span class="insight-icon" aria-hidden="true">✧</span>
+            <div><span class="insight-label">Completados</span><strong id="home-completed-stat">0</strong><small>procesos listos</small></div>
+          </article>
+          <article class="insight-tile insight-private">
+            <span class="insight-icon" aria-hidden="true">◇</span>
+            <div><span class="insight-label">Tu entorno</span><strong>LOCAL</strong><small>tus archivos, tu equipo</small></div>
+          </article>
+        </section>
+
+        <section class="home-dashboard" aria-label="Accesos y actividad">
+          <div class="home-panel home-quick-panel">
+            <div class="home-panel-heading"><div><span class="panel-kicker">CONTINÚA CREANDO</span><h2>Accesos rápidos</h2></div><span class="panel-heading-mark">✦</span></div>
+            <div class="home-quick-grid">
+              <button type="button" class="home-quick-card" data-home-view="studio"><span class="home-quick-icon">✧</span><span><strong>Studio multimedia</strong><small>Convierte, comprime y edita</small></span><span class="home-quick-arrow">↗</span></button>
+              <button type="button" class="home-quick-card" data-home-view="library"><span class="home-quick-icon">▦</span><span><strong>Biblioteca</strong><small>Explora y organiza tus medios</small></span><span class="home-quick-arrow">↗</span></button>
+              <button type="button" class="home-quick-card" data-home-view="automation"><span class="home-quick-icon">◷</span><span><strong>Automatizaciones</strong><small>Programa tareas recurrentes</small></span><span class="home-quick-arrow">↗</span></button>
+              <button type="button" class="home-quick-card" data-home-view="giphy"><span class="home-quick-icon">▧</span><span><strong>GIF Studio</strong><small>Encuentra reacciones y stickers</small></span><span class="home-quick-arrow">↗</span></button>
+            </div>
+          </div>
+          <div class="home-panel home-activity-panel">
+            <div class="home-panel-heading"><div><span class="panel-kicker">EN TIEMPO REAL</span><h2>Actividad reciente</h2></div><button id="home-open-queue" type="button" class="text-action">Ver cola ↗</button></div>
+            <div id="home-activity-feed" class="home-activity-feed" aria-live="polite">
+              <div class="activity-empty"><span class="activity-empty-icon">◈</span><strong>Tu espacio está en calma</strong><small>Cuando inicies una tarea, aparecerá aquí.</small></div>
+            </div>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <!-- View 2: Cola en Vivo -->
+    <section id="view-queue" class="sub-stage hidden" aria-label="Cola de descargas">
+      <div class="stage-head">
+        <h2>cola de descargas</h2>
+        <div class="toolbar-actions">
+          <button id="pause-queue-btn" type="button" class="btn-mini">⏸ pausar</button>
+          <button id="clear-queue-btn" type="button" class="btn-mini">🧹 limpiar</button>
+        </div>
+      </div>
+
+      <div id="queue-groups-bar" class="zip-groups-bar hidden"></div>
+      <div id="queue-list" class="cards-list"></div>
+      <div id="queue-empty" class="empty-state">
+        <p class="empty-glyph" aria-hidden="true">◈</p>
+        <p>sin descargas en cola.</p>
+      </div>
+
+      <details class="console-drawer">
+        <summary>
+          <span>&gt;_ consola matrix</span>
+          <span id="console-status" class="muted">en espera</span>
+        </summary>
+        <div id="console-log" class="console-log" aria-live="off"></div>
+      </details>
+    </section>
+
+    <!-- View 3: Biblioteca (Individual + ZIP para múltiples archivos) -->
+    <section id="view-library" class="sub-stage hidden" aria-label="Biblioteca de descargas">
+      <div class="stage-head">
+        <h2>biblioteca</h2>
+        <div class="toolbar-actions">
+          <input
+            id="library-search"
+            type="search"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+            placeholder="buscar archivo..."
+            aria-label="Buscar en biblioteca"
+          />
+          <select id="library-kind-filter" aria-label="Filtrar tipo de medio">
+            <option value="all">todo</option>
+            <option value="audio">audio</option>
+            <option value="video">vídeo</option>
+            <option value="image">imágenes</option>
+            <option value="favorites">favoritos</option>
+          </select>
+          <select id="library-collection-filter" aria-label="Filtrar por colección">
+            <option value="all">todas las colecciones</option>
+          </select>
+          <select id="library-sort" aria-label="Ordenar biblioteca">
+            <option value="newest">más recientes</option>
+            <option value="oldest">más antiguos</option>
+            <option value="largest">más grandes</option>
+            <option value="name">nombre A-Z</option>
+          </select>
+          <button id="lib-zip-selected-btn" type="button" class="btn-mini chip-accent hidden">
+            📦 descargar selección (.zip)
+          </button>
+          <button id="refresh-library-btn" type="button" class="btn-mini">↻ actualizar</button>
+        </div>
+      </div>
+
+      <div class="library-organize-toolbar system-panel">
+        <div class="library-selection-copy"><strong id="library-selection-count">0 seleccionados</strong><span class="muted small-note">Etiquetas y colecciones se guardan localmente en Veyra.</span></div>
+        <input id="library-tags-input" type="text" maxlength="300" placeholder="etiquetas separadas por comas" aria-label="Etiquetas para la selección" />
+        <input id="library-collection-input" type="text" maxlength="60" placeholder="colección (ej. Anime, Favoritos… )" aria-label="Colección para la selección" />
+        <input id="library-notes-input" type="text" maxlength="500" placeholder="nota opcional" aria-label="Nota para la selección" />
+        <button id="library-apply-labels-btn" type="button" class="btn-mini" disabled>＋ aplicar organización</button>
+      </div>
+      <div id="library-folders-bar" class="zip-groups-bar hidden"></div>
+      <div id="library-list" class="cards-list"></div>
+      <div id="library-empty" class="empty-state hidden">
+        <p class="empty-glyph" aria-hidden="true">♫</p>
+        <p>todavía no hay archivos en la carpeta de descargas.</p>
+      </div>
+    </section>
+
+    <!-- View 4: Studio de herramientas multimedia -->
+    <section id="view-studio" class="sub-stage hidden" aria-label="Herramientas multimedia">
+      <div class="stage-head">
+        <div>
+          <h2>studio multimedia</h2>
+          <p class="muted small-note">Procesa copias con FFmpeg. Los resultados se guardan en <code>downloads/Studio</code>; el original no se modifica.</p>
+        </div>
+      </div>
+      <div class="studio-tool-launcher" role="group" aria-label="Accesos rápidos a herramientas multimedia">
+        <button type="button" class="studio-tool-card" data-studio-operation="extract_mp3">
+          <span class="studio-tool-icon" aria-hidden="true">♫</span><span class="studio-tool-copy"><strong>audio</strong><small>extraer o convertir</small></span><span class="studio-tool-arrow">↗</span>
+        </button>
+        <button type="button" class="studio-tool-card" data-studio-operation="compress_mp4">
+          <span class="studio-tool-icon" aria-hidden="true">▻</span><span class="studio-tool-copy"><strong>vídeo</strong><small>comprimir y ajustar tamaño</small></span><span class="studio-tool-arrow">↗</span>
+        </button>
+        <button type="button" class="studio-tool-card" data-studio-operation="to_webp">
+          <span class="studio-tool-icon" aria-hidden="true">▧</span><span class="studio-tool-copy"><strong>imagen</strong><small>JPG, PNG y WebP</small></span><span class="studio-tool-arrow">↗</span>
+        </button>
+        <button type="button" class="studio-tool-card" data-studio-operation="thumbnail">
+          <span class="studio-tool-icon" aria-hidden="true">▣</span><span class="studio-tool-copy"><strong>miniaturas</strong><small>extraer portada JPG</small></span><span class="studio-tool-arrow">↗</span>
+        </button>
+      </div>
+      <div class="studio-panel">
+        <div class="field">
+          <label for="studio-file">archivos de origen</label>
+          <select id="studio-file" multiple size="6" aria-describedby="studio-file-help"><option value="">cargando biblioteca…</option></select>
+          <small id="studio-file-help" class="muted">Selecciona varios archivos con Ctrl o Shift. Cada uno se añadirá como trabajo independiente al mismo lote.</small>
+        </div>
+        <div class="field">
+          <label for="studio-operation">operación</label>
+          <select id="studio-operation">
+            <optgroup label="Audio">
+              <option value="extract_mp3">Extraer / convertir a MP3 (VBR alta calidad)</option>
+              <option value="to_flac">Convertir a FLAC</option>
+              <option value="to_m4a">Convertir a M4A / AAC 192 kbps</option>
+              <option value="to_opus">Convertir a OPUS 160 kbps</option>
+              <option value="normalize_mp3">Normalizar volumen y exportar MP3</option>
+            </optgroup>
+            <optgroup label="Vídeo">
+              <option value="to_mp4">Convertir a MP4 H.264</option>
+              <option value="compress_mp4">Comprimir vídeo a MP4</option>
+            </optgroup>
+            <optgroup label="Utilidades">
+              <option value="thumbnail">Extraer miniatura / portada JPG</option>
+            </optgroup>
+            <optgroup label="Imagen">
+              <option value="to_jpg">Convertir a JPG</option>
+              <option value="to_png">Convertir a PNG</option>
+              <option value="to_webp">Convertir a WebP</option>
+            </optgroup>
+          </select>
+        </div>
+        <div id="studio-compression-options" class="studio-compression-options hidden">
+          <div class="field">
+            <label for="studio-compression-profile">perfil de compresión</label>
+            <select id="studio-compression-profile">
+              <option value="balanced">Equilibrado · recomendado</option>
+              <option value="quality">Calidad alta · archivo mayor</option>
+              <option value="small">Tamaño reducido · más compresión</option>
+              <option value="telegram">Telegram · objetivo máximo 48 MB</option>
+            </select>
+          </div>
+          <div id="studio-target-size-row" class="field hidden">
+            <label for="studio-target-size">tamaño objetivo (MB)</label>
+            <input id="studio-target-size" type="number" min="8" max="48" step="1" value="48" />
+            <small class="muted">Usa codificación de dos pasadas y comprueba el tamaño final.</small>
+          </div>
+          <div class="field">
+            <label for="studio-max-height">resolución máxima</label>
+            <select id="studio-max-height">
+              <option value="">Conservar resolución original</option>
+              <option value="2160">Hasta 2160p</option>
+              <option value="1440">Hasta 1440p</option>
+              <option value="1080">Hasta 1080p</option>
+              <option value="720">Hasta 720p</option>
+              <option value="480">Hasta 480p</option>
+              <option value="360">Hasta 360p</option>
+            </select>
+          </div>
+        </div>
+        <button id="studio-run-btn" type="button" class="btn-primary-slim">⚡ añadir selección a la cola</button>
+        <p id="studio-status" class="muted small-note" aria-live="polite">Selecciona uno o varios archivos de tu biblioteca para comenzar.</p>
+        <a id="studio-output-link" class="chip chip-accent hidden" href="#" download>descargar resultado</a>
+        <img id="studio-output-preview" class="studio-output-preview hidden" alt="Vista previa del resultado JPG" />
+      </div>
+      <section class="system-panel workflow-builder-panel">
+        <div class="stage-head"><div><h3>workflow builder</h3><p class="muted small-note">Encadena de 2 a 4 operaciones por archivo. Cada paso utiliza la salida del anterior y pasa por la cola compartida.</p></div><span class="chip chip-accent">motor de flujos</span></div>
+        <div class="workflow-toolbar">
+          <div class="field"><label for="workflow-name">nombre del workflow</label><input id="workflow-name" type="text" maxlength="60" value="Preparar contenido" /></div>
+          <div class="field"><label for="workflow-presets">plantillas guardadas</label><select id="workflow-presets"><option value="">seleccionar plantilla…</option></select></div>
+        </div>
+        <div class="workflow-steps-grid">
+          <div class="field"><label for="workflow-step-1">paso 1</label><select id="workflow-step-1" data-workflow-step><option value="">seleccionar…</option><option value="to_mp4">Convertir a MP4 H.264</option><option value="compress_mp4">Comprimir MP4</option><option value="extract_mp3">Extraer / convertir a MP3</option><option value="normalize_mp3">Normalizar MP3</option><option value="to_flac">Convertir a FLAC</option><option value="to_m4a">Convertir a M4A</option><option value="to_opus">Convertir a OPUS</option><option value="thumbnail">Extraer miniatura</option><option value="to_jpg">Convertir a JPG</option><option value="to_png">Convertir a PNG</option><option value="to_webp">Convertir a WebP</option></select></div>
+          <div class="field"><label for="workflow-step-2">paso 2</label><select id="workflow-step-2" data-workflow-step><option value="">seleccionar…</option><option value="to_mp4">Convertir a MP4 H.264</option><option value="compress_mp4">Comprimir MP4</option><option value="extract_mp3">Extraer / convertir a MP3</option><option value="normalize_mp3">Normalizar MP3</option><option value="to_flac">Convertir a FLAC</option><option value="to_m4a">Convertir a M4A</option><option value="to_opus">Convertir a OPUS</option><option value="thumbnail">Extraer miniatura</option><option value="to_jpg">Convertir a JPG</option><option value="to_png">Convertir a PNG</option><option value="to_webp">Convertir a WebP</option></select></div>
+          <div class="field"><label for="workflow-step-3">paso 3 (opcional)</label><select id="workflow-step-3" data-workflow-step><option value="">sin paso adicional</option><option value="to_mp4">Convertir a MP4 H.264</option><option value="compress_mp4">Comprimir MP4</option><option value="extract_mp3">Extraer / convertir a MP3</option><option value="normalize_mp3">Normalizar MP3</option><option value="to_flac">Convertir a FLAC</option><option value="to_m4a">Convertir a M4A</option><option value="to_opus">Convertir a OPUS</option><option value="thumbnail">Extraer miniatura</option><option value="to_jpg">Convertir a JPG</option><option value="to_png">Convertir a PNG</option><option value="to_webp">Convertir a WebP</option></select></div>
+          <div class="field"><label for="workflow-step-4">paso 4 (opcional)</label><select id="workflow-step-4" data-workflow-step><option value="">sin paso adicional</option><option value="to_mp4">Convertir a MP4 H.264</option><option value="compress_mp4">Comprimir MP4</option><option value="extract_mp3">Extraer / convertir a MP3</option><option value="normalize_mp3">Normalizar MP3</option><option value="to_flac">Convertir a FLAC</option><option value="to_m4a">Convertir a M4A</option><option value="to_opus">Convertir a OPUS</option><option value="thumbnail">Extraer miniatura</option><option value="to_jpg">Convertir a JPG</option><option value="to_png">Convertir a PNG</option><option value="to_webp">Convertir a WebP</option></select></div>
+        </div>
+        <div class="toolbar-actions workflow-actions"><button id="workflow-save-preset-btn" type="button" class="btn-mini">☆ guardar plantilla</button><button id="workflow-run-btn" type="button" class="btn-primary-slim">⚡ ejecutar workflow sobre selección</button></div>
+        <p id="workflow-status" class="muted small-note" aria-live="polite">Selecciona archivos arriba y define una secuencia compatible de operaciones.</p>
+      </section>
+      <div class="stage-head studio-history-head"><h3>operaciones de esta sesión</h3></div>
+      <div id="studio-history" class="cards-list"></div>
+      <div id="studio-empty" class="empty-state">
+        <p class="empty-glyph" aria-hidden="true">⌁</p>
+        <p>aún no has procesado archivos.</p>
+      </div>
+
+      <section class="system-panel metadata-editor-panel">
+        <div class="stage-head"><div><h3>metadatos y carátulas</h3><p class="muted small-note">Edita etiquetas sobre una copia segura. El archivo original no se sobrescribe.</p></div></div>
+        <div class="metadata-grid">
+          <div class="field metadata-wide"><label for="metadata-file">archivo de audio/vídeo</label><select id="metadata-file" multiple size="5"><option value="">selecciona uno o varios archivos…</option></select><span class="muted small-note">Puedes seleccionar varios archivos con Ctrl/Shift; las etiquetas se aplicarán a todos.</span></div>
+          <div class="field"><label for="metadata-title">título</label><input id="metadata-title" type="text" maxlength="250" placeholder="Título" /></div>
+          <div class="field"><label for="metadata-artist">artista</label><input id="metadata-artist" type="text" maxlength="250" placeholder="Artista" /></div>
+          <div class="field"><label for="metadata-album">álbum</label><input id="metadata-album" type="text" maxlength="250" placeholder="Álbum" /></div>
+          <div class="field"><label for="metadata-genre">género</label><input id="metadata-genre" type="text" maxlength="250" placeholder="Género" /></div>
+          <div class="field"><label for="metadata-date">fecha/año</label><input id="metadata-date" type="text" maxlength="250" placeholder="2026" /></div>
+          <div class="field"><label for="metadata-comment">comentario</label><input id="metadata-comment" type="text" maxlength="250" placeholder="Comentario opcional" /></div>
+        </div>
+        <div class="toolbar-actions metadata-actions">
+          <button id="metadata-read-btn" type="button" class="btn-mini">↻ leer etiquetas actuales</button>
+          <button id="metadata-save-btn" type="button" class="btn-primary-slim">guardar copia con metadatos</button>
+        </div>
+        <div class="metadata-cover-row">
+          <div class="field"><label for="metadata-cover-file">imagen de portada de tu biblioteca</label><select id="metadata-cover-file"><option value="">selecciona una imagen…</option></select></div>
+          <button id="metadata-cover-btn" type="button" class="btn-mini">▣ incrustar portada en MP3/M4A</button>
+        </div>
+        <p id="metadata-status" class="muted small-note" aria-live="polite">Selecciona uno o varios archivos para leer o editar sus etiquetas.</p><a id="metadata-output-link" class="chip chip-accent hidden" href="#" download>descargar copia procesada</a>
+      </section>
+    </section>
+
+    <!-- View 5: Sistema y almacenamiento -->
+    <section id="view-system" class="sub-stage hidden" aria-label="Sistema y almacenamiento">
+      <div class="stage-head">
+        <div><h2>sistema y almacenamiento</h2><p class="muted small-note">Estado local de Veyra Studio y espacio ocupado por tu biblioteca.</p></div>
+        <button id="refresh-system-btn" type="button" class="btn-mini">↻ analizar</button>
+      </div>
+      <div id="storage-summary" class="metrics-grid"></div>
+      <div class="system-columns">
+        <section class="system-panel">
+          <h3>formatos y carpetas</h3>
+          <div id="storage-breakdown" class="system-breakdown"></div>
+        </section>
+        <section class="system-panel">
+          <h3>duplicados exactos</h3>
+          <p class="muted small-note">Escaneo SHA-256: compara el contenido de archivos del mismo tamaño. No elimina ni modifica nada.</p>
+          <button id="scan-duplicates-btn" type="button" class="btn-mini">⌕ escanear duplicados</button>
+          <div id="storage-duplicates" class="system-breakdown">Escaneo SHA-256 pendiente.</div>
+        </section>
+      </div>
+      <section class="system-panel">
+        <h3>diagnóstico de dependencias</h3>
+        <div id="diagnostics-list" class="diagnostics-list"></div>
+      </section>
+      <section class="system-panel">
+        <h3>automatizaciones personales</h3>
+        <label class="toggle-item"><input id="auto-refresh-library" type="checkbox" checked /><span>actualizar biblioteca al completar descargas</span></label>
+        <label class="toggle-item"><input id="notify-on-complete" type="checkbox" /><span>notificación de escritorio al finalizar una descarga</span></label>
+        <p class="muted small-note">Estas preferencias se guardan en este navegador. Para notificaciones, concede permiso cuando el navegador lo solicite.</p>
+      </section>
+      <p id="system-status" class="muted small-note" aria-live="polite"></p>
+    </section>
+
+    <section id="view-automation" class="sub-stage hidden" aria-label="Automatizaciones personales">
+      <div class="stage-head"><div><h2>automatizaciones personales</h2><p class="muted small-note">Programa enlaces para que entren automáticamente en la cola. Veyra debe permanecer abierto para ejecutar las tareas.</p></div><button id="refresh-automations-btn" type="button" class="btn-mini">↻ actualizar</button></div>
+      <form id="automation-form" class="system-panel automation-form">
+        <h3>crear automatización</h3>
+        <div class="metadata-grid">
+          <div class="field"><label for="automation-name">nombre</label><input id="automation-name" type="text" maxlength="80" required placeholder="Ej. Playlist semanal" /></div>
+          <div class="field metadata-wide"><label for="automation-url">enlace</label><input id="automation-url" type="url" required placeholder="https://…" /></div>
+          <div class="field"><label for="automation-profile">perfil de descarga</label><select id="automation-profile"><option value="video_1080p60">Vídeo 1080p60</option><option value="video_720p60">Vídeo 720p60</option><option value="music_mp3" selected>Música MP3</option><option value="music_flac">Música FLAC</option><option value="music_m4a">Música M4A</option><option value="music_opus">Música OPUS</option></select></div>
+          <div class="field"><label for="automation-type">frecuencia</label><select id="automation-type"><option value="once">una sola vez</option><option value="daily">cada día</option><option value="weekly">días específicos</option><option value="interval">cada cierto intervalo</option></select></div>
+          <div id="automation-once-row" class="field"><label for="automation-runat">fecha y hora</label><input id="automation-runat" type="datetime-local" /></div>
+          <div id="automation-time-row" class="field hidden"><label for="automation-time">hora local</label><input id="automation-time" type="time" value="09:00" /></div>
+          <div id="automation-days-row" class="field metadata-wide hidden"><span class="field-label">días de la semana</span><div class="weekday-picks"><label><input type="checkbox" value="1" class="automation-weekday" /> lun</label><label><input type="checkbox" value="2" class="automation-weekday" /> mar</label><label><input type="checkbox" value="3" class="automation-weekday" /> mié</label><label><input type="checkbox" value="4" class="automation-weekday" /> jue</label><label><input type="checkbox" value="5" class="automation-weekday" /> vie</label><label><input type="checkbox" value="6" class="automation-weekday" /> sáb</label><label><input type="checkbox" value="0" class="automation-weekday" /> dom</label></div></div>
+          <div id="automation-interval-row" class="field hidden"><label for="automation-interval">intervalo en minutos (mín. 5)</label><input id="automation-interval" type="number" min="5" max="10080" step="1" value="60" /></div>
+        </div>
+        <div class="toolbar-actions"><button id="automation-create-btn" type="submit" class="btn-primary-slim">＋ guardar programación</button><span id="automation-form-status" class="muted small-note" aria-live="polite"></span></div>
+      </form>
+      <div class="stage-head"><h3>tus programaciones</h3><span id="automation-count" class="muted small-note">0 activas</span></div>
+      <div id="automation-list" class="cards-list"></div>
+      <div id="automation-empty" class="empty-state"><p class="empty-glyph" aria-hidden="true">◷</p><p>todavía no hay automatizaciones.</p></div>
+    </section>
+
+    <section id="view-giphy" class="sub-stage hidden" aria-label="Explorador de GIF de GIPHY">
+      <div class="stage-head"><div><h2>gif studio</h2><p class="muted small-note">Explora GIF y stickers de GIPHY. Las búsquedas pasan por el servidor local para mantener tu API key fuera del navegador.</p></div><a class="btn-mini" href="https://giphy.com" target="_blank" rel="noreferrer">powered by GIPHY ↗</a></div>
+      <div class="giphy-toolbar system-panel">
+        <form id="giphy-search-form" class="giphy-search-form"><input id="giphy-search" type="search" placeholder="buscar anime, personaje, reacción o juego…" autocomplete="off" /><button type="submit" class="btn-primary-slim">buscar</button></form>
+        <div id="giphy-categories" class="giphy-categories" aria-label="Categorías rápidas de GIF">
+          <button class="giphy-category-chip is-active giphy-category-featured" type="button" data-giphy-category="anime">✦ Anime</button>
+          <button class="giphy-category-chip" type="button" data-giphy-category="anime_reactions">Anime reactions</button>
+          <button class="giphy-category-chip" type="button" data-giphy-category="anime_memes">Anime memes</button>
+          <button class="giphy-category-chip" type="button" data-giphy-category="anime_characters">Personajes</button>
+          <button class="giphy-category-chip" type="button" data-giphy-category="anime_scenes">Escenas anime</button>
+          <button class="giphy-category-chip giphy-category-gaming" type="button" data-giphy-category="gaming">🎮 Gaming</button>
+          <button class="giphy-category-chip" type="button" data-giphy-category="gaming_reactions">Gaming reactions</button>
+        </div>
+        <div class="toolbar-actions"><button id="giphy-trending-btn" class="btn-mini" type="button">↗ tendencias generales</button><button id="giphy-gifs-tab" class="seg-btn is-active" type="button" data-giphy-type="gifs">GIF</button><button id="giphy-stickers-tab" class="seg-btn" type="button" data-giphy-type="stickers">stickers</button><button id="giphy-favorites-btn" class="btn-mini" type="button">★ favoritos</button></div>
+        <p id="giphy-status" class="muted small-note" aria-live="polite">Configura tu clave API de GIPHY en Ajustes para comenzar.</p>
+      </div>
+      <div id="giphy-grid" class="giphy-grid"></div>
+      <div class="giphy-more-wrap"><button id="giphy-load-more" type="button" class="btn-mini hidden">cargar más</button></div>
+      <div id="giphy-empty" class="empty-state"><p class="empty-glyph" aria-hidden="true">✦</p><p>busca un GIF o explora las tendencias.</p></div>
+    </section>
+  </div>
+
+  <!-- Mini Reproductor Sticky -->
+  <aside id="player-bar" class="player-bar hidden" aria-label="Reproductor multimedia">
+    <div class="player-meta">
+      <span id="player-kind-icon" aria-hidden="true">🎵</span>
+      <div class="player-text">
+        <strong id="player-title">Sin reproducción</strong>
+        <span id="player-sub" class="muted">Listo</span>
+      </div>
+    </div>
+    <audio id="audio-player" controls class="hidden"></audio>
+    <video id="video-player" controls class="hidden"></video>
+    <div class="player-actions">
+      <a id="player-download-link" class="btn-mini" href="#" download>⬇</a>
+      <button id="player-close-btn" type="button" class="btn-mini" aria-label="Cerrar reproductor">✕</button>
+    </div>
+  </aside>
+
+  <!-- Dialog: Detalles y metadatos multimedia -->
+  <dialog id="media-details-dialog" class="modal-dialog" closedby="any" aria-labelledby="media-details-title">
+    <div class="dialog-head">
+      <h2 id="media-details-title">detalles multimedia</h2>
+      <button id="media-details-close" type="button" class="btn-mini" data-close-dialog="media-details-dialog" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="dialog-body">
+      <p id="media-details-file" class="file-name"></p>
+      <div id="media-details-meta" class="diagnostics-list"></div>
+      <button id="media-details-studio" type="button" class="btn-primary-slim">⚡ abrir en Studio</button>
+    </div>
+  </dialog>
+
+  <!-- Right-Side Slide-Over Drawer: Ajustes (General + Bot de Telegram) -->
+  <dialog id="settings-dialog" class="Drawer" aria-labelledby="settings-title">
+    <div class="Drawer-scroller">
+      <aside class="Drawer-sheet">
+        <div class="drawer-head">
+          <div class="drawer-head-top">
+            <h2 id="settings-title">panel de ajustes</h2>
+            <button id="settings-close-btn" type="button" class="btn-mini" autofocus aria-label="Cerrar panel de ajustes">✕</button>
+          </div>
+          <div class="drawer-tabs" role="tablist" aria-label="Secciones de ajustes">
+            <button id="set-tab-general" type="button" role="tab" aria-selected="true" aria-controls="set-panel-general" class="drawer-tab is-active">
+              ⚙ general
+            </button>
+            <button id="set-tab-telegram" type="button" role="tab" aria-selected="false" aria-controls="set-panel-telegram" class="drawer-tab">
+              ✈️ bot telegram
+              <span id="tg-tab-dot" class="tg-dot" aria-hidden="true"></span>
+            </button>
+            <button id="set-tab-appearance" type="button" role="tab" aria-selected="false" aria-controls="set-panel-appearance" class="drawer-tab">
+              ✦ apariencia
+            </button>
+          </div>
+        </div>
+
+        <form id="settings-form" class="drawer-form">
+          <div class="drawer-scroll-body">
+            <!-- Panel 1: General -->
+            <div id="set-panel-general" role="tabpanel" aria-labelledby="set-tab-general" class="drawer-panel">
+              <div class="field">
+                <label for="set-downloads-dir">carpeta de descargas (solo lectura)</label>
+                <input id="set-downloads-dir" type="text" readonly aria-readonly="true" />
+                <small class="muted">Para cambiarla, cierra Veyra y edita <code>downloadsDir</code> en <code>data/settings.json</code>. La API web no permite cambiar esta ruta.</small>
+              </div>
+
+              <div class="settings-row">
+                <div class="field">
+                  <label for="set-concurrent">descargas simultáneas</label>
+                  <select id="set-concurrent">
+                    <option value="1">1 (seguro redes)</option>
+                    <option value="2">2 (equilibrado)</option>
+                    <option value="3">3 (rápido)</option>
+                    <option value="4">4 (máximo)</option>
+                  </select>
+                </div>
+
+                <div class="field">
+                  <label for="set-default-res">límite video por defecto</label>
+                  <select id="set-default-res">
+                    <option value="1080p60">1080p • 60fps</option>
+                    <option value="720p60">720p • 60fps</option>
+                    <option value="480p">480p</option>
+                    <option value="best">máxima disponible</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="set-download-rate">límite global de velocidad (opcional)</label>
+                <input id="set-download-rate" type="text" inputmode="text" autocomplete="off" placeholder="sin límite · ejemplos: 800K, 2M" />
+                <small class="muted">Se aplica a yt-dlp. Usa K, M o G; vacío significa velocidad sin límite.</small>
+              </div>
+
+              <div class="field">
+                <label for="set-cookies-browser">cookies de sesión (redes privadas / YT)</label>
+                <select id="set-cookies-browser">
+                  <option value="none">ninguna</option>
+                  <option value="chrome">Google Chrome</option>
+                  <option value="edge">Microsoft Edge</option>
+                  <option value="firefox">Mozilla Firefox</option>
+                  <option value="brave">Brave</option>
+                  <option value="opera">Opera</option>
+                  <option value="vivaldi">Vivaldi</option>
+                  <option value="file">archivo cookies.txt</option>
+                </select>
+              </div>
+
+              <div id="cookies-profile-row" class="field hidden">
+                <label for="set-cookies-profile">perfil del navegador (opcional)</label>
+                <input id="set-cookies-profile" type="text" placeholder="vacío = perfil por defecto · o nombre/ruta del perfil" />
+                <p class="muted small-note">Firefox: abre about:profiles y copia la «Carpeta raíz» del perfil donde tienes X con sesión iniciada. Chrome/Edge: el nombre, p. ej. «Profile 1».</p>
+              </div>
+
+              <div id="cookies-file-row" class="field hidden">
+                <label for="set-cookies-file">ruta de cookies.txt</label>
+                <input id="set-cookies-file" type="text" placeholder="C:\ruta\cookies.txt" />
+              </div>
+
+              <div class="engine-box">
+                <div>
+                  <strong>motor:</strong>
+                  <span id="engine-versions" class="muted">cargando…</span>
+                </div>
+                <button id="update-ytdlp-btn" type="button" class="btn-mini">↻ actualizar yt-dlp</button>
+              </div>
+              <p id="update-ytdlp-result" class="muted small-note hidden"></p>
+            </div>
+
+            <!-- Panel 2: Apariencia y personalización -->
+            <div id="set-panel-appearance" role="tabpanel" aria-labelledby="set-tab-appearance" class="drawer-panel hidden">
+              <div class="appearance-intro">
+                <span class="appearance-intro-mark">✦</span>
+                <div><strong>Haz que Veyra se sienta tuya.</strong><p class="muted small-note">Personaliza el ambiente, la densidad y el color de tu espacio. Los cambios se guardan en este equipo.</p></div>
+              </div>
+              <div class="field">
+                <label for="appearance-theme">ambiente visual</label>
+                <select id="appearance-theme">
+                  <option value="violet">Amatista · Veyra original</option>
+                  <option value="aurora">Aurora · azul y menta</option>
+                  <option value="rose">Sakura · rosa y lavanda</option>
+                </select>
+              </div>
+              <div class="appearance-control-card">
+                <div class="appearance-control-copy"><strong>Color de acento</strong><small>Personaliza botones, selecciones y detalles destacados.</small></div>
+                <label class="color-picker-wrap" for="appearance-accent"><input id="appearance-accent" type="color" value="#9d76ff" aria-label="Color de acento" /></label>
+              </div>
+              <section class="appearance-editor-section" aria-labelledby="appearance-background-title">
+                <div class="appearance-section-heading"><strong id="appearance-background-title">Fondo del espacio de trabajo</strong><small>Color sólido o gradiente personalizable.</small></div>
+                <div class="settings-row appearance-settings-grid">
+                  <div class="field"><label for="appearance-background-mode">tipo de fondo</label><select id="appearance-background-mode"><option value="theme">Ambiente del tema</option><option value="solid">Color sólido</option><option value="linear">Gradiente lineal</option><option value="radial">Gradiente radial</option></select></div>
+                  <div class="field"><label for="appearance-gradient-count">colores del gradiente</label><select id="appearance-gradient-count"><option value="1">1 color</option><option value="2">2 colores</option><option value="3">3 colores</option></select></div>
+                </div>
+                <div class="appearance-color-stops">
+                  <label class="appearance-color-stop"><span>Color 1</span><input id="appearance-bg-color1" type="color" value="#100b20"/></label>
+                  <label class="appearance-color-stop" id="appearance-bg-stop2"><span>Color 2</span><input id="appearance-bg-color2" type="color" value="#21143c"/></label>
+                  <label class="appearance-color-stop" id="appearance-bg-stop3"><span>Color 3</span><input id="appearance-bg-color3" type="color" value="#080711"/></label>
+                </div>
+                <div class="field appearance-scale-field" id="appearance-gradient-angle-wrap"><div class="appearance-scale-heading"><label for="appearance-gradient-angle">dirección del gradiente</label><output id="appearance-gradient-angle-value">135°</output></div><input id="appearance-gradient-angle" type="range" min="0" max="360" step="5" value="135"/><div class="appearance-range-labels"><span>0°</span><span>360°</span></div></div>
+                <div class="appearance-preview-swatch" id="appearance-background-preview" aria-label="Vista previa del fondo"></div>
+              </section>
+              <section class="appearance-editor-section" aria-labelledby="appearance-character-title">
+                <div class="appearance-section-heading"><strong id="appearance-character-title">Personaje de Veyra</strong><small>Usa una ilustración propia como compañera visual.</small></div>
+                <label class="field appearance-upload-field" for="appearance-character-file"><span>ilustración personalizada</span><input id="appearance-character-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif"/><small>Imágenes de hasta 50 MB (PNG, JPEG, WebP o GIF). Se guardan localmente en este perfil; los GIF conservan su animación.</small></label>
+                <div class="appearance-character-actions"><button id="appearance-character-reset" type="button" class="btn-mini">Restaurar personaje original</button><span id="appearance-character-status" class="muted small-note">Ilustración original de Veyra</span></div>
+              </section>
+              <section class="appearance-editor-section" aria-labelledby="appearance-presets-title">
+                <div class="appearance-section-heading"><strong id="appearance-presets-title">Perfiles de apariencia</strong><small>Guarda, aplica o elimina combinaciones.</small></div>
+                <div class="settings-row appearance-settings-grid"><div class="field"><label for="appearance-preset-name">nombre del perfil</label><input id="appearance-preset-name" type="text" maxlength="32" placeholder="Mi tema"/></div><div class="field appearance-preset-buttons"><label>&nbsp;</label><button id="appearance-preset-save" type="button" class="btn-mini">Guardar tema</button></div></div>
+                <div class="settings-row appearance-settings-grid"><div class="field"><label for="appearance-preset-list">temas guardados</label><select id="appearance-preset-list"><option value="">Selecciona un tema…</option></select></div><div class="field appearance-preset-buttons"><label>&nbsp;</label><div class="appearance-character-actions"><button id="appearance-preset-apply" type="button" class="btn-mini">Aplicar</button><button id="appearance-preset-delete" type="button" class="btn-mini">Eliminar</button></div></div></div>
+              </section>
+              <div class="field">
+                <label for="appearance-density">densidad del espacio</label>
+                <select id="appearance-density">
+                  <option value="comfortable">Cómoda · más aire</option>
+                  <option value="compact">Compacta · más contenido</option>
+                </select>
+              </div>
+              <div class="field appearance-scale-field">
+                <div class="appearance-scale-heading"><label for="appearance-scale">escala de la interfaz</label><output id="appearance-scale-value" for="appearance-scale">100%</output></div>
+                <input id="appearance-scale" type="range" min="90" max="110" step="5" value="100" />
+                <div class="appearance-range-labels"><span>Más compacta</span><span>Más grande</span></div>
+              </div>
+              <label class="appearance-toggle-row"><span><strong>Ambiente animado</strong><small>Lluvia Matrix sutil en el fondo.</small></span><input id="appearance-ambient" type="checkbox" checked /><i aria-hidden="true"></i></label>
+              <label class="appearance-toggle-row"><span><strong>Compañera visual</strong><small>Mostrar la ilustración de Veyra en el inicio.</small></span><input id="appearance-companion" type="checkbox" checked /><i aria-hidden="true"></i></label>
+              <div class="appearance-tip"><strong>Consejo de Veyra</strong><p>La opción cómoda funciona mejor en pantallas grandes; la compacta deja más espacio para trabajar con bibliotecas y colas extensas.</p></div>
+            </div>
+
+            <!-- Panel 3: Bot de Telegram -->
+            <div id="set-panel-telegram" role="tabpanel" aria-labelledby="set-tab-telegram" class="drawer-panel hidden">
+              <div class="tg-status-card">
+                <div>
+                  <strong class="tg-card-title">estado del bot híbrido</strong>
+                  <p id="tg-status-badge" class="tg-status-text muted">inactivo</p>
+                </div>
+                <label class="switch-row">
+                  <input id="set-tg-enabled" type="checkbox" checked />
+                  <span>activo</span>
+                </label>
+              </div>
+
+              <div class="field">
+                <label for="set-tg-token">token de @BotFather</label>
+                <input id="set-tg-token" type="password" autocomplete="off" placeholder="123456:ABC-DEF..." />
+                <div class="inline-help-row">
+                  <small id="tg-token-hint" class="muted">crea un bot con @BotFather y pega el token.</small>
+                  <button id="clear-tg-token-btn" type="button" class="btn-mini btn-danger hidden">quitar token</button>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="set-tg-ids">IDs de Telegram autorizados</label>
+                <input id="set-tg-ids" type="text" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="ej. 123456789" />
+                <small class="muted">envía <code>/id</code> a tu bot para ver tu número e impedir acceso a desconocidos.</small>
+              </div>
+
+              <div class="settings-row">
+                <div class="field">
+                  <label for="set-tg-mode">al recibir un enlace</label>
+                  <select id="set-tg-mode">
+                    <option value="buttons">preguntar con botones</option>
+                    <option value="instant">descarga directa automática</option>
+                  </select>
+                </div>
+
+                <div class="field">
+                  <label for="set-tg-profile">perfil automático</label>
+                  <select id="set-tg-profile">
+                    <option value="music_mp3">🎵 MP3 alta calidad VBR</option>
+                    <option value="music_flac">💎 FLAC Lossless</option>
+                    <option value="music_m4a">🎧 M4A / AAC</option>
+                    <option value="music_opus">🔊 OPUS</option>
+                    <option value="video_1080p60">🎬 Video 1080p60</option>
+                    <option value="video_720p60">⚡ Video 720p60</option>
+                  </select>
+                </div>
+              </div>
+
+              <label class="toggle-item">
+                <input id="set-tg-progress" type="checkbox" checked />
+                <span>mostrar barra de progreso en vivo dentro del chat</span>
+              </label>
+
+              <label class="toggle-item">
+                <input id="set-tg-playlists" type="checkbox" checked />
+                <span>permitir playlists desde Telegram</span>
+              </label>
+
+              <div class="field">
+                <label for="set-tg-max-pl">máximo de pistas por playlist en Telegram</label>
+                <select id="set-tg-max-pl">
+                  <option value="10">10 pistas</option>
+                  <option value="15">15 pistas (recomendado)</option>
+                  <option value="25">25 pistas</option>
+                  <option value="50">50 pistas (máximo)</option>
+                </select>
+              </div>
+
+              <label class="toggle-item">
+                <input id="set-tg-keep" type="checkbox" />
+                <span>conservar en el PC lo que envío por Telegram (si está apagado, se borra después de enviarlo)</span>
+              </label>
+
+              <div class="field">
+                <label for="set-giphy-key">clave API de GIPHY (bot y GIF Studio; opcional)</label>
+                <input id="set-giphy-key" type="password" autocomplete="new-password" spellcheck="false" placeholder="pega tu API key de Giphy" />
+                <div class="inline-help-row">
+                  <small class="muted">créala en developers.giphy.com → «Create an API Key». La clave se conserva en el servidor local y nunca se envía al navegador.</small>
+                  <button id="clear-giphy-key-btn" type="button" class="btn-mini btn-danger hidden">quitar clave</button>
+                </div>
+              </div>
+
+              <p class="muted small-note">
+                nota: Telegram permite subir archivos de hasta 50 MB por bot. Los archivos más pesados se guardan automáticamente en tu PC y aparecen en Veyra Studio.
+              </p>
+            </div>
+          </div>
+
+          <div class="drawer-foot">
+            <button id="settings-cancel-btn" type="button" class="btn-mini">cancelar</button>
+            <button type="submit" class="btn-primary-slim">guardar ajustes</button>
+          </div>
+        </form>
+      </aside>
+    </div>
+  </dialog>
+
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

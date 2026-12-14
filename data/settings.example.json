@@ -1,0 +1,22 @@
+{
+  "port": 8765,
+  "downloadsDir": "./downloads",
+  "maxConcurrent": 2,
+  "downloadRateLimit": "",
+  "defaultProfile": "video_1080p60",
+  "defaultResolutionCap": "1080p60",
+  "cookiesBrowser": "none",
+  "cookiesFilePath": "",
+  "cookiesProfile": "",
+  "matrixRainEnabled": true,
+  "telegramBotEnabled": true,
+  "telegramBotToken": "",
+  "telegramAllowedIds": "",
+  "telegramMode": "buttons",
+  "telegramDefaultProfile": "music_mp3",
+  "telegramShowProgress": true,
+  "telegramAllowPlaylists": true,
+  "telegramMaxPlaylistItems": 15,
+  "telegramKeepFiles": false,
+  "giphyApiKey": ""
+}

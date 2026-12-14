@@ -1,0 +1,16 @@
+{
+  "name": "veyra-studio",
+  "version": "4.1.0",
+  "exports": "./src/server.ts",
+  "tasks": {
+    "start": "deno run --no-prompt --env-file=.env --allow-net --allow-run --allow-read --allow-write --allow-env src/server.ts",
+    "dev": "deno run --no-prompt --env-file=.env --watch --allow-net --allow-run --allow-read --allow-write --allow-env src/server.ts",
+    "compile": "deno compile --allow-net --allow-run --allow-read --allow-write --allow-env --include public --output veyra-studio.exe src/server.ts",
+    "test": "deno test --no-prompt --allow-read --allow-write --allow-run --allow-net --allow-env",
+    "check": "deno check src/server.ts",
+    "tauri:dev": "cd src-tauri && cargo tauri dev"
+  },
+  "compilerOptions": {
+    "strict": true
+  }
+}

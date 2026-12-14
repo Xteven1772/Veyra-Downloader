@@ -1,0 +1,17 @@
+{
+  "name": "Veyra Studio",
+  "short_name": "Veyra",
+  "description": "Your media, your universe. Descargas, creación y organización multimedia.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#08060e",
+  "theme_color": "#9d76ff",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

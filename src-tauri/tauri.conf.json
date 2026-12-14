@@ -1,0 +1,25 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Veyra Studio",
+  "version": "4.1.0",
+  "identifier": "studio.veyra.desktop",
+  "build": {
+    "frontendDist": "../public"
+  },
+  "app": {
+    "windows": [],
+    "withGlobalTauri": true,
+    "security": {
+      "csp": "default-src 'self' http://127.0.0.1:8765 http://localhost:8765; img-src 'self' data: blob: http: https:; media-src 'self' blob: http: https:; connect-src 'self' http://127.0.0.1:8765 ws://127.0.0.1:8765 http://localhost:8765 ws://localhost:8765; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'self'"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "targets": [
+      "nsis"
+    ],
+    "category": "Utility",
+    "shortDescription": "Centro multimedia personal",
+    "longDescription": "Descarga, transforma y organiza contenido multimedia en un entorno local y privado."
+  }
+}

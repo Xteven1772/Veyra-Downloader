@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#190d27" />
+  <title>Veyra Mini — control</title>
+  <link rel="stylesheet" href="/mini.css" />
+</head>
+<body>
+  <header class="mini-header">
+    <div class="brand"><img src="/icon.svg" alt="" /><div><strong>NEON MINI</strong><span>centro de control</span></div></div>
+    <span id="connection" class="connection">conectando</span>
+  </header>
+  <main>
+    <section class="summary">
+      <div><strong id="active-count">0</strong><span>activas</span></div>
+      <div><strong id="queue-count">0</strong><span>en cola</span></div>
+      <div><strong id="done-count">0</strong><span>completadas</span></div>
+    </section>
+    <section class="controls">
+      <button id="pause-btn" type="button">⏸ pausar cola</button>
+      <button id="refresh-btn" type="button" class="secondary">↻ actualizar</button>
+      <a href="/" target="_blank" rel="noreferrer" class="secondary">abrir Veyra completo ↗</a>
+    </section>
+    <section class="jobs-section">
+      <div class="section-title"><h1>actividad</h1><span id="updated">—</span></div>
+      <div id="jobs" class="jobs"></div>
+      <p id="empty" class="empty">No hay tareas en la cola.</p>
+    </section>
+    <p id="notice" class="notice" role="status">Control independiente de la cola principal.</p>
+  </main>
+  <script type="module" src="/mini.js"></script>
+</body>
+</html>
