@@ -4,10 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#a66be8" />
-  <title>Veyra 4.3 — Your media, your universe</title>
+  <title>Veyra 4.5.1 — Your media, your universe</title>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="/icon.svg" />
   <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/redesign.css" />
 </head>
 <body>
   <canvas id="matrix-canvas" aria-hidden="true"></canvas>
@@ -15,14 +16,20 @@
 
   <div class="app-frame">
     <div id="desktop-titlebar" class="desktop-titlebar" aria-label="Barra de título de Veyra">
-      <div class="desktop-titlebar-drag" data-tauri-drag-region>
+      <div class="desktop-titlebar-drag">
         <img src="/icon.svg" alt="" width="19" height="19" />
         <span>VEYRA</span>
         <span class="desktop-titlebar-caption">YOUR MEDIA, YOUR UNIVERSE</span>
-        <span class="desktop-titlebar-mode"><span class="desktop-titlebar-mode-dot"></span> DESKTOP</span>
+        <span class="desktop-titlebar-mode"><span class="desktop-titlebar-mode-dot"></span> PRIVATE MEDIA SPACE</span>
       </div>
+      <form id="titlebar-library-search" class="titlebar-search" role="search" aria-label="Buscar en tu biblioteca">
+        <input id="titlebar-library-search-input" type="search" placeholder="Buscar en tu biblioteca…" autocomplete="off" aria-label="Buscar archivos en la biblioteca" />
+        <button type="submit" aria-label="Buscar en la biblioteca" title="Buscar">⌕</button>
+      </form>
+      <button id="command-palette-open" class="titlebar-command" type="button" title="Abrir acciones y navegación (Ctrl + K)"><span aria-hidden="true">⌘</span><span>Acciones</span><kbd>Ctrl K</kbd></button>
       <div class="desktop-window-controls" aria-label="Controles de ventana">
         <button id="desktop-minimize-btn" type="button" aria-label="Minimizar" title="Minimizar">−</button>
+        <button id="desktop-tray-btn" type="button" aria-label="Ocultar en la bandeja" title="Ocultar Veyra en la bandeja del sistema">⌄</button>
         <button id="desktop-maximize-btn" type="button" aria-label="Maximizar o restaurar" title="Maximizar o restaurar">□</button>
         <button id="desktop-fullscreen-btn" type="button" aria-label="Alternar pantalla completa" title="Pantalla completa (F11)">⛶</button>
         <button id="desktop-close-btn" type="button" class="is-close" aria-label="Cerrar Veyra" title="Cerrar Veyra">×</button>
@@ -37,69 +44,87 @@
           <span class="nav-subtitle">YOUR MEDIA, YOUR UNIVERSE.</span>
           <span class="nav-edition">PERSONAL MEDIA WORKSPACE</span>
         </div>
-        <span id="ws-badge" class="ws-dot is-connecting" title="Conectando…" role="status" aria-live="polite">
-          <span class="sr-only" id="ws-label">Conectando…</span>
-        </span>
+        <span id="ws-badge" class="ws-dot is-connecting" title="Conectando…" role="status" aria-live="polite"><span class="sr-only" id="ws-label">Conectando…</span></span>
+        <button id="sidebar-collapse-btn" class="sidebar-collapse-btn" type="button" aria-label="Contraer barra lateral" aria-pressed="false" title="Contraer barra lateral">‹</button>
       </div>
 
       <nav class="nav-pills" aria-label="Navegación principal">
-        <span class="nav-section-label">workspace</span>
-        <button id="nav-home" type="button" class="nav-pill is-active"><span class="nav-icon" aria-hidden="true">⌂</span><span class="nav-label">descargar</span></button>
-        <button id="nav-queue" type="button" class="nav-pill"><span class="nav-icon" aria-hidden="true">≋</span><span class="nav-label">cola</span><span id="queue-count-badge" class="pill-count">0</span></button>
-        <button id="nav-library" type="button" class="nav-pill"><span class="nav-icon" aria-hidden="true">▦</span><span class="nav-label">biblioteca</span><span id="library-count-badge" class="pill-count">0</span></button>
-        <span class="nav-section-label nav-section-tools">creación y utilidades</span>
-        <button id="nav-studio" type="button" class="nav-pill"><span class="nav-icon" aria-hidden="true">✧</span><span class="nav-label">studio multimedia</span></button>
-        <button id="nav-automation" type="button" class="nav-pill"><span class="nav-icon" aria-hidden="true">◷</span><span class="nav-label">automatizaciones</span></button>
-        <button id="nav-giphy" type="button" class="nav-pill"><span class="nav-icon" aria-hidden="true">▧</span><span class="nav-label">gif studio</span></button>
-        <span class="nav-section-label nav-section-system">sistema</span>
-        <button id="nav-system" type="button" class="nav-pill"><span class="nav-icon" aria-hidden="true">◈</span><span class="nav-label">diagnóstico y espacio</span></button>
+        <span class="nav-section-label">ESPACIO</span>
+        <button id="nav-home" type="button" class="nav-pill is-active"><span class="nav-icon" aria-hidden="true">⌂</span><span class="nav-label">Descargar</span></button>
+        <button id="nav-queue" type="button" class="nav-pill"><span class="nav-icon" aria-hidden="true">≋</span><span class="nav-label">Cola</span><span id="queue-count-badge" class="pill-count">0</span></button>
+        <button id="nav-library" type="button" class="nav-pill"><span class="nav-icon" aria-hidden="true">▦</span><span class="nav-label">Biblioteca</span><span id="library-count-badge" class="pill-count">0</span></button>
+        <span class="nav-section-label nav-section-tools">HERRAMIENTAS</span>
+        <button id="nav-studio" type="button" class="nav-pill"><span class="nav-icon" aria-hidden="true">✧</span><span class="nav-label">Studio multimedia</span></button>
+        <button id="nav-automation" type="button" class="nav-pill"><span class="nav-icon" aria-hidden="true">◷</span><span class="nav-label">Automatizaciones</span></button>
+        <button id="nav-giphy" type="button" class="nav-pill"><span class="nav-icon" aria-hidden="true">▧</span><span class="nav-label">GIF Studio</span></button>
+        <span class="nav-section-label nav-section-system">SISTEMA</span>
+        <button id="nav-system" type="button" class="nav-pill"><span class="nav-icon" aria-hidden="true">◈</span><span class="nav-label">Diagnóstico</span></button>
+        <button id="nav-settings" type="button" class="nav-pill"><span class="nav-icon" aria-hidden="true">⚙</span><span class="nav-label">Configuración</span></button>
       </nav>
 
       <div class="sidebar-bottom">
-        <span class="sidebar-bottom-mark"><span class="ws-dot is-online"></span> entorno personal</span>
-        <span class="sidebar-version">VEYRA · 4.3.0</span>
+        <span class="sidebar-bottom-mark"><span class="ws-dot is-online"></span> espacio privado</span>
+        <span class="sidebar-version">VEYRA · 4.5.1</span>
       </div>
 
       <div class="nav-tools">
         <button id="mini-window-btn" type="button" class="icon-btn" title="Abrir mini ventana de control" aria-label="Abrir mini ventana de control">↗</button>
         <button id="mini-mode-btn" type="button" class="icon-btn" title="Alternar modo compacto" aria-label="Alternar modo compacto">▣</button>
-        <button id="toggle-rain-btn" type="button" class="icon-btn" title="Alternar lluvia Matrix" aria-label="Alternar lluvia Matrix">
-          <span aria-hidden="true">◈</span>
+        <button id="toggle-rain-btn" type="button" class="icon-btn" title="Alternar ambiente visual" aria-label="Alternar ambiente visual">
+          <span aria-hidden="true">✦</span>
         </button>
         <button id="auto-reload-btn" type="button" class="dev-tool-btn is-active" title="La recarga automática está activa" aria-label="Desactivar recarga automática" aria-pressed="true"><span class="dev-tool-indicator" aria-hidden="true"></span><span class="dev-tool-label">Auto</span></button>
         <button id="reload-app-btn" type="button" class="icon-btn" title="Recargar interfaz manualmente (Ctrl + R)" aria-label="Recargar interfaz"><span aria-hidden="true">↻</span></button>
         <button id="restart-app-btn" type="button" class="icon-btn" title="Reiniciar Veyra completamente (Ctrl + Shift + R)" aria-label="Reiniciar Veyra completamente"><span aria-hidden="true">⟳</span></button>
-        <button id="settings-btn" type="button" class="icon-btn" aria-controls="settings-dialog" aria-expanded="false" title="Panel de ajustes" aria-label="Abrir panel lateral de ajustes">
+        <button id="settings-btn" type="button" class="icon-btn" aria-controls="view-settings" aria-expanded="false" title="Configuración" aria-label="Abrir configuración">
           <span aria-hidden="true">⚙</span>
         </button>
       </div>
     </header>
 
-    <!-- View 1: Cobalt-style Centered Hero Downloader -->
+    <!-- View 1: Veyra Universe — media workspace -->
     <main id="view-home" class="center-stage">
       <section class="hero-block" aria-labelledby="hero-heading">
         <div class="workspace-topbar">
           <div class="workspace-heading">
-            <span class="workspace-kicker">PERSONAL WORKSPACE <span class="workspace-kicker-dot"></span> OVERVIEW</span>
+            <span class="workspace-kicker">VEYRA UNIVERSE <span class="workspace-kicker-dot"></span> ESPACIO PERSONAL</span>
             <h2>Tu espacio creativo</h2>
-            <p>Todo lo que haces con tus archivos, en un solo lugar.</p>
+            <p>Un lugar para guardar, transformar y volver a encontrar lo que te inspira.</p>
           </div>
           <div class="workspace-top-actions">
             <span class="workspace-local-pill"><span class="ws-dot is-online"></span> Local · privado</span>
             <button id="home-customize-btn" type="button" class="btn-mini workspace-customize-btn">✦ Personalizar</button>
           </div>
         </div>
-        <div class="hero-head">
+        <div class="hero-head veyra-hero">
           <div class="hero-copy">
-            <div class="hero-eyebrow"><span class="hero-orbit" aria-hidden="true"></span> PERSONAL MEDIA UNIVERSE <span class="hero-live">LOCAL · PRIVATE</span></div>
-            <h1 id="hero-heading">Your media.<br><span>Your universe.</span></h1>
-            <p class="hero-sub">Descarga, transforma y organiza todo tu contenido desde un solo espacio creativo.</p>
+            <div class="hero-eyebrow"><span class="hero-orbit" aria-hidden="true"></span> PERSONAL MEDIA UNIVERSE <span class="hero-live">LOCAL · PRIVADO</span></div>
+            <h1 id="hero-heading">Todo lo que te inspira.<br><span>En tu propio universo.</span></h1>
+            <p class="hero-sub">Descarga, organiza y transforma contenido de tus plataformas favoritas, sin perder de vista tus archivos.</p>
+            <div class="hero-qualities" aria-label="Características de Veyra">
+              <span><i aria-hidden="true">✦</i> Tu biblioteca</span>
+              <span><i aria-hidden="true">◈</i> Tu espacio privado</span>
+              <span><i aria-hidden="true">⌁</i> Todo conectado</span>
+            </div>
           </div>
           <div class="hero-visual" aria-hidden="true">
-            <div class="hero-visual-ring"></div>
-            <img src="/veyra-avatar.svg" alt="" />
-            <span class="visual-chip visual-chip-top">MEDIA CORE · 01</span>
-            <span class="visual-chip visual-chip-bottom">CREATIVE SYSTEM</span>
+            <div class="hero-constellation">
+              <span class="constellation-orbit orbit-a"></span>
+              <span class="constellation-orbit orbit-b"></span>
+              <span class="constellation-orbit orbit-c"></span>
+              <span class="constellation-axis axis-a"></span>
+              <span class="constellation-axis axis-b"></span>
+              <span class="constellation-star star-a">✦</span>
+              <span class="constellation-star star-b">✧</span>
+              <span class="constellation-star star-c">·</span>
+              <span class="constellation-node node-a"></span>
+              <span class="constellation-node node-b"></span>
+              <span class="constellation-node node-c"></span>
+              <div class="constellation-core"><span class="core-glyph">V</span><small>VEYRA</small></div>
+            </div>
+            <img class="hero-user-art" alt="Ilustración personalizada de Veyra" />
+            <span class="visual-chip visual-chip-top">MEDIA UNIVERSE</span>
+            <span class="visual-chip visual-chip-bottom">YOUR SPACE · YOUR RULES</span>
           </div>
         </div>
 
@@ -299,6 +324,13 @@
 
     <!-- View 2: Cola en Vivo -->
     <section id="view-queue" class="sub-stage hidden" aria-label="Cola de descargas">
+      <nav class="media-module-switcher" aria-label="Módulos multimedia">
+        <span class="media-switcher-label">CENTRO MULTIMEDIA</span>
+        <button type="button" data-media-route="studio">Studio</button>
+        <button type="button" data-media-route="giphy">GIF Studio</button>
+        <button type="button" data-media-route="library">Biblioteca</button>
+        <button type="button" data-media-route="queue" class="is-active">Cola de tareas</button>
+      </nav>
       <div class="stage-head">
         <h2>cola de descargas</h2>
         <div class="toolbar-actions">
@@ -316,7 +348,7 @@
 
       <details class="console-drawer">
         <summary>
-          <span>&gt;_ consola matrix</span>
+          <span>registro técnico</span>
           <span id="console-status" class="muted">en espera</span>
         </summary>
         <div id="console-log" class="console-log" aria-live="off"></div>
@@ -325,6 +357,14 @@
 
     <!-- View 3: Biblioteca (Individual + ZIP para múltiples archivos) -->
     <section id="view-library" class="sub-stage hidden" aria-label="Biblioteca de descargas">
+      <nav class="media-module-switcher" aria-label="Módulos multimedia">
+        <span class="media-switcher-label">CENTRO MULTIMEDIA</span>
+        <button type="button" data-media-route="studio" class="is-active">Studio</button>
+        <button type="button" data-media-route="giphy">GIF Studio</button>
+        <button type="button" data-media-route="library">Biblioteca</button>
+        <button type="button" data-media-route="queue">Cola de tareas</button>
+      </nav>
+
       <div class="stage-head">
         <h2>biblioteca</h2>
         <div class="toolbar-actions">
@@ -377,10 +417,18 @@
 
     <!-- View 4: Studio de herramientas multimedia -->
     <section id="view-studio" class="sub-stage hidden" aria-label="Herramientas multimedia">
+      <nav class="media-module-switcher" aria-label="Módulos multimedia">
+        <span class="media-switcher-label">CENTRO MULTIMEDIA</span>
+        <button type="button" data-media-route="studio" class="is-active">Studio</button>
+        <button type="button" data-media-route="giphy">GIF Studio</button>
+        <button type="button" data-media-route="library">Biblioteca</button>
+        <button type="button" data-media-route="queue">Cola de tareas</button>
+      </nav>
+
       <div class="stage-head">
         <div>
-          <h2>studio multimedia</h2>
-          <p class="muted small-note">Procesa copias con FFmpeg. Los resultados se guardan en <code>downloads/Studio</code>; el original no se modifica.</p>
+          <h2>Studio multimedia</h2>
+          <p class="muted small-note">Unifica conversiones, compresión, portadas y flujos por lotes. Los originales se conservan.</p>
         </div>
       </div>
       <div class="studio-tool-launcher" role="group" aria-label="Accesos rápidos a herramientas multimedia">
@@ -531,8 +579,8 @@
       <section class="system-panel">
         <h3>automatizaciones personales</h3>
         <label class="toggle-item"><input id="auto-refresh-library" type="checkbox" checked /><span>actualizar biblioteca al completar descargas</span></label>
-        <label class="toggle-item"><input id="notify-on-complete" type="checkbox" /><span>notificación de escritorio al finalizar una descarga</span></label>
-        <p class="muted small-note">Estas preferencias se guardan en este navegador. Para notificaciones, concede permiso cuando el navegador lo solicite.</p>
+        
+        
       </section>
       <p id="system-status" class="muted small-note" aria-live="polite"></p>
     </section>
@@ -559,7 +607,15 @@
     </section>
 
     <section id="view-giphy" class="sub-stage hidden" aria-label="Explorador de GIF de GIPHY">
-      <div class="stage-head"><div><h2>gif studio</h2><p class="muted small-note">Explora GIF y stickers de GIPHY. Las búsquedas pasan por el servidor local para mantener tu API key fuera del navegador.</p></div><a class="btn-mini" href="https://giphy.com" target="_blank" rel="noreferrer">powered by GIPHY ↗</a></div>
+      <nav class="media-module-switcher" aria-label="Módulos multimedia">
+        <span class="media-switcher-label">CENTRO MULTIMEDIA</span>
+        <button type="button" data-media-route="studio" class="is-active">Studio</button>
+        <button type="button" data-media-route="giphy">GIF Studio</button>
+        <button type="button" data-media-route="library">Biblioteca</button>
+        <button type="button" data-media-route="queue">Cola de tareas</button>
+      </nav>
+
+      <div class="stage-head"><div><h2>GIF Studio</h2><p class="muted small-note">Explora GIF y stickers de GIPHY. Las búsquedas pasan por el servidor local para mantener tu API key fuera del navegador.</p></div><a class="btn-mini" href="https://giphy.com" target="_blank" rel="noreferrer">powered by GIPHY ↗</a></div>
       <div class="giphy-toolbar system-panel">
         <form id="giphy-search-form" class="giphy-search-form"><input id="giphy-search" type="search" placeholder="buscar anime, personaje, reacción o juego…" autocomplete="off" /><button type="submit" class="btn-primary-slim">buscar</button></form>
         <div id="giphy-categories" class="giphy-categories" aria-label="Categorías rápidas de GIF">
@@ -578,65 +634,74 @@
       <div class="giphy-more-wrap"><button id="giphy-load-more" type="button" class="btn-mini hidden">cargar más</button></div>
       <div id="giphy-empty" class="empty-state"><p class="empty-glyph" aria-hidden="true">✦</p><p>busca un GIF o explora las tendencias.</p></div>
     </section>
-  </div>
-
-  <!-- Mini Reproductor Sticky -->
-  <aside id="player-bar" class="player-bar hidden" aria-label="Reproductor multimedia">
-    <div class="player-meta">
-      <span id="player-kind-icon" aria-hidden="true">🎵</span>
-      <div class="player-text">
-        <strong id="player-title">Sin reproducción</strong>
-        <span id="player-sub" class="muted">Listo</span>
-      </div>
-    </div>
-    <audio id="audio-player" controls class="hidden"></audio>
-    <video id="video-player" controls class="hidden"></video>
-    <div class="player-actions">
-      <a id="player-download-link" class="btn-mini" href="#" download>⬇</a>
-      <button id="player-close-btn" type="button" class="btn-mini" aria-label="Cerrar reproductor">✕</button>
-    </div>
-  </aside>
-
-  <!-- Dialog: Detalles y metadatos multimedia -->
-  <dialog id="media-details-dialog" class="modal-dialog" closedby="any" aria-labelledby="media-details-title">
-    <div class="dialog-head">
-      <h2 id="media-details-title">detalles multimedia</h2>
-      <button id="media-details-close" type="button" class="btn-mini" data-close-dialog="media-details-dialog" aria-label="Cerrar">✕</button>
-    </div>
-    <div class="dialog-body">
-      <p id="media-details-file" class="file-name"></p>
-      <div id="media-details-meta" class="diagnostics-list"></div>
-      <button id="media-details-studio" type="button" class="btn-primary-slim">⚡ abrir en Studio</button>
-    </div>
-  </dialog>
-
-  <!-- Right-Side Slide-Over Drawer: Ajustes (General + Bot de Telegram) -->
-  <dialog id="settings-dialog" class="Drawer" aria-labelledby="settings-title">
-    <div class="Drawer-scroller">
-      <aside class="Drawer-sheet">
-        <div class="drawer-head">
-          <div class="drawer-head-top">
-            <h2 id="settings-title">panel de ajustes</h2>
-            <button id="settings-close-btn" type="button" class="btn-mini" autofocus aria-label="Cerrar panel de ajustes">✕</button>
-          </div>
-          <div class="drawer-tabs" role="tablist" aria-label="Secciones de ajustes">
-            <button id="set-tab-general" type="button" role="tab" aria-selected="true" aria-controls="set-panel-general" class="drawer-tab is-active">
+  <section id="view-settings" class="sub-stage hidden settings-workspace" aria-labelledby="settings-title">
+    <div class="settings-layout">
+      <aside class="settings-sidebar">
+        <div class="settings-sidebar-heading">
+          <span class="settings-overline">VEYRA · TU ENTORNO</span>
+          <h2 id="settings-title">Mi espacio</h2>
+          <p>Organiza Veyra para que trabaje a tu manera.</p>
+        </div>
+        <nav class="settings-side-nav" role="tablist" aria-label="Categorías de configuración">
+            <button id="set-tab-space" type="button" role="tab" aria-selected="true" aria-controls="set-panel-space" class="drawer-tab settings-nav-item is-active">
+              ✦ mi espacio
+            </button>
+            <button id="set-tab-general" type="button" role="tab" aria-selected="false" aria-controls="set-panel-general" class="drawer-tab settings-nav-item">
               ⚙ general
             </button>
-            <button id="set-tab-telegram" type="button" role="tab" aria-selected="false" aria-controls="set-panel-telegram" class="drawer-tab">
+            <button id="set-tab-telegram" type="button" role="tab" aria-selected="false" aria-controls="set-panel-telegram" class="drawer-tab settings-nav-item">
               ✈️ bot telegram
               <span id="tg-tab-dot" class="tg-dot" aria-hidden="true"></span>
             </button>
-            <button id="set-tab-appearance" type="button" role="tab" aria-selected="false" aria-controls="set-panel-appearance" class="drawer-tab">
+            <button id="set-tab-appearance" type="button" role="tab" aria-selected="false" aria-controls="set-panel-appearance" class="drawer-tab settings-nav-item">
               ✦ apariencia
             </button>
+            <button id="set-tab-desktop" type="button" role="tab" aria-selected="false" aria-controls="set-panel-desktop" class="drawer-tab settings-nav-item">
+              <span aria-hidden="true">▣</span> escritorio y avisos
+            </button>
+          </nav>
+          <div class="settings-sidebar-bottom">
+            <span class="settings-private-mark"><span class="ws-dot is-online"></span> Configuración local</span>
+            <button id="settings-close-btn" type="button" class="settings-back-btn" aria-label="Volver al espacio de trabajo">← Volver al espacio</button>
           </div>
-        </div>
-
-        <form id="settings-form" class="drawer-form">
+        </aside>
+        <div class="settings-main">
+          <header class="settings-main-header">
+            <div><span class="settings-overline">CENTRO DE PERSONALIZACIÓN</span><h3 id="settings-current-title">Mi espacio</h3><p id="settings-current-description">Define cómo quieres entrar, navegar y trabajar en Veyra.</p></div>
+            <span class="settings-local-chip"><span class="ws-dot is-online"></span> Preferencias locales</span>
+          </header>
+        <form id="settings-form" class="drawer-form settings-form">
           <div class="drawer-scroll-body">
+            <!-- Mi espacio: preferencias de distribución independientes de Telegram -->
+            <div id="set-panel-space" role="tabpanel" aria-labelledby="set-tab-space" class="drawer-panel">
+              <section class="personal-space-hero">
+                <div class="personal-space-mark" aria-hidden="true">V</div>
+                <div><span class="panel-kicker">YOUR MEDIA · YOUR UNIVERSE</span><h3>Haz que Veyra se sienta tuya.</h3><p>Organiza la navegación, el inicio y la cantidad de información que quieres ver. Los cambios se guardan automáticamente en este equipo.</p></div>
+              </section>
+              <section class="personal-space-section">
+                <div class="personal-space-section-head"><div><strong>Tu punto de partida</strong><small>Elige qué sección aparece al abrir Veyra.</small></div><span class="personal-space-section-icon">⌂</span></div>
+                <div class="field"><label for="workspace-start-view">abrir Veyra en</label><select id="workspace-start-view"><option value="home">Inicio · Descargar</option><option value="queue">Cola de tareas</option><option value="library">Biblioteca</option><option value="studio">Studio multimedia</option><option value="giphy">GIF Studio</option><option value="automation">Automatizaciones</option><option value="system">Diagnóstico</option></select></div>
+                <label class="settings-option-row" for="workspace-remember-view"><span><strong>Recordar la última sección</strong><small>Cuando vuelvas a abrir Veyra, continúa donde estabas. Tiene prioridad sobre la sección inicial seleccionada.</small></span><input id="workspace-remember-view" type="checkbox" /></label>
+              </section>
+              <section class="personal-space-section">
+                <div class="personal-space-section-head"><div><strong>Tu navegación</strong><small>Adapta el espacio de trabajo a tu forma de usarlo.</small></div><span class="personal-space-section-icon">▤</span></div>
+                <label class="settings-option-row" for="workspace-sidebar-collapsed"><span><strong>Usar navegación compacta</strong><small>Reduce la barra lateral a iconos para ganar espacio horizontal.</small></span><input id="workspace-sidebar-collapsed" type="checkbox" /></label>
+              </section>
+              <section class="personal-space-section">
+                <div class="personal-space-section-head"><div><strong>Contenido del inicio</strong><small>Decide qué módulos aparecen en tu panel principal.</small></div><span class="personal-space-section-icon">▦</span></div>
+                <label class="settings-option-row" for="workspace-show-hero"><span><strong>Mostrar presentación del universo</strong><small>Conserva el encabezado y el motivo visual de Veyra.</small></span><input id="workspace-show-hero" type="checkbox" checked /></label>
+                <label class="settings-option-row" for="workspace-show-insights"><span><strong>Mostrar resumen y estadísticas</strong><small>Actividad de la cola, biblioteca y tareas completadas.</small></span><input id="workspace-show-insights" type="checkbox" checked /></label>
+                <label class="settings-option-row" for="workspace-show-quick"><span><strong>Mostrar accesos rápidos</strong><small>Enlaces directos a Studio, Biblioteca, GIF Studio y automatizaciones.</small></span><input id="workspace-show-quick" type="checkbox" checked /></label>
+                <label class="settings-option-row" for="workspace-show-activity"><span><strong>Mostrar actividad reciente</strong><small>Deja visible el panel de actividad en el inicio.</small></span><input id="workspace-show-activity" type="checkbox" checked /></label>
+              </section>
+              <section class="personal-space-section">
+                <div class="personal-space-section-head"><div><strong>Movimiento y rendimiento</strong><small>Elige cuánto movimiento visual quieres en la interfaz.</small></div><span class="personal-space-section-icon">◌</span></div>
+                <label class="settings-option-row" for="workspace-reduced-motion"><span><strong>Reducir animaciones</strong><small>Limita transiciones y efectos de movimiento. También respeta la preferencia de accesibilidad de Windows.</small></span><input id="workspace-reduced-motion" type="checkbox" /></label>
+              </section>
+              <div class="personal-space-footer"><span id="workspace-preference-status" class="settings-inline-status" aria-live="polite">Tus preferencias se guardan automáticamente en este equipo.</span><button id="workspace-reset-btn" type="button" class="btn-mini">Restaurar mi espacio</button></div>
+            </div>
             <!-- Panel 1: General -->
-            <div id="set-panel-general" role="tabpanel" aria-labelledby="set-tab-general" class="drawer-panel">
+            <div id="set-panel-general" role="tabpanel" aria-labelledby="set-tab-general" class="drawer-panel hidden">
               <div class="field">
                 <label for="set-downloads-dir">carpeta de descargas (solo lectura)</label>
                 <input id="set-downloads-dir" type="text" readonly aria-readonly="true" />
@@ -710,7 +775,7 @@
             <div id="set-panel-appearance" role="tabpanel" aria-labelledby="set-tab-appearance" class="drawer-panel hidden">
               <div class="appearance-intro">
                 <span class="appearance-intro-mark">✦</span>
-                <div><strong>Haz que Veyra se sienta tuya.</strong><p class="muted small-note">Personaliza el ambiente, la densidad y el color de tu espacio. Los cambios se guardan en este equipo.</p></div>
+                <div><strong>Un universo con tu propia identidad.</strong><p class="muted small-note">Ajusta el color, el fondo y la presencia visual. Veyra mantiene una estética anime sutil y deja espacio para tus propias ilustraciones.</p></div>
               </div>
               <div class="field">
                 <label for="appearance-theme">ambiente visual</label>
@@ -739,9 +804,9 @@
                 <div class="appearance-preview-swatch" id="appearance-background-preview" aria-label="Vista previa del fondo"></div>
               </section>
               <section class="appearance-editor-section" aria-labelledby="appearance-character-title">
-                <div class="appearance-section-heading"><strong id="appearance-character-title">Personaje de Veyra</strong><small>Usa una ilustración propia como compañera visual.</small></div>
-                <label class="field appearance-upload-field" for="appearance-character-file"><span>ilustración personalizada</span><input id="appearance-character-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif"/><small>Imágenes de hasta 50 MB (PNG, JPEG, WebP o GIF). Se guardan localmente en este perfil; los GIF conservan su animación.</small></label>
-                <div class="appearance-character-actions"><button id="appearance-character-reset" type="button" class="btn-mini">Restaurar personaje original</button><span id="appearance-character-status" class="muted small-note">Ilustración original de Veyra</span></div>
+                <div class="appearance-section-heading"><strong id="appearance-character-title">Ilustración del universo</strong><small>Más adelante podrás colocar aquí tus ilustraciones favoritas.</small></div>
+                <label class="field appearance-upload-field" for="appearance-character-file"><span>añadir ilustración propia</span><input id="appearance-character-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif"/><small>Imágenes de hasta 50 MB (PNG, JPEG, WebP o GIF). Se guardan localmente en este perfil; los GIF conservan su animación.</small></label>
+                <div class="appearance-character-actions"><button id="appearance-character-reset" type="button" class="btn-mini">Quitar ilustración personalizada</button><span id="appearance-character-status" class="muted small-note">Motivo abstracto de Veyra</span></div>
               </section>
               <section class="appearance-editor-section" aria-labelledby="appearance-presets-title">
                 <div class="appearance-section-heading"><strong id="appearance-presets-title">Perfiles de apariencia</strong><small>Guarda, aplica o elimina combinaciones.</small></div>
@@ -760,8 +825,8 @@
                 <input id="appearance-scale" type="range" min="90" max="110" step="5" value="100" />
                 <div class="appearance-range-labels"><span>Más compacta</span><span>Más grande</span></div>
               </div>
-              <label class="appearance-toggle-row"><span><strong>Ambiente animado</strong><small>Lluvia Matrix sutil en el fondo.</small></span><input id="appearance-ambient" type="checkbox" checked /><i aria-hidden="true"></i></label>
-              <label class="appearance-toggle-row"><span><strong>Compañera visual</strong><small>Mostrar la ilustración de Veyra en el inicio.</small></span><input id="appearance-companion" type="checkbox" checked /><i aria-hidden="true"></i></label>
+              <label class="appearance-toggle-row"><span><strong>Ambiente visual</strong><small>Activa un resplandor ambiental muy ligero, sin animación constante.</small></span><input id="appearance-ambient" type="checkbox" checked /><i aria-hidden="true"></i></label>
+              <label class="appearance-toggle-row"><span><strong>Ilustración en el inicio</strong><small>Mostrar tu ilustración cuando hayas añadido una.</small></span><input id="appearance-companion" type="checkbox" checked /><i aria-hidden="true"></i></label>
               <div class="appearance-tip"><strong>Consejo de Veyra</strong><p>La opción cómoda funciona mejor en pantallas grandes; la compacta deja más espacio para trabajar con bibliotecas y colas extensas.</p></div>
             </div>
 
@@ -853,18 +918,93 @@
                 nota: Telegram permite subir archivos de hasta 50 MB por bot. Los archivos más pesados se guardan automáticamente en tu PC y aparecen en Veyra Studio.
               </p>
             </div>
+
+            <div id="set-panel-desktop" role="tabpanel" aria-labelledby="set-tab-desktop" class="drawer-panel hidden settings-desktop-panel">
+              <div class="settings-section-intro">
+                <span class="settings-section-icon">▣</span>
+                <div><strong>Comportamiento de escritorio</strong><p class="muted small-note">Controla cómo se muestra Veyra y cómo permanece disponible mientras trabajas con otras aplicaciones.</p></div>
+              </div>
+              <label class="settings-option-row" for="desktop-close-to-tray">
+                <span><strong>Al cerrar, ocultar Veyra en la bandeja</strong><small>El botón × ocultará la ventana y mantendrá el backend activo. Podrás restaurarla desde el icono de Veyra junto al reloj.</small></span>
+                <input id="desktop-close-to-tray" type="checkbox" />
+              </label>
+              <p id="desktop-preference-status" class="settings-inline-status" aria-live="polite">La opción se guarda por separado en data/desktop-preferences.json y no altera Telegram ni tus preferencias multimedia.</p>
+              <div class="settings-section-intro desktop-notification-intro">
+                <span class="settings-section-icon">♧</span>
+                <div><strong>Notificaciones de escritorio</strong><p class="muted small-note">Recibe un aviso cuando una descarga termina, incluso si estás trabajando en otra aplicación.</p></div>
+              </div>
+              <label class="settings-option-row" for="notify-on-complete">
+                <span><strong>Avisar al completar una descarga</strong><small>Veyra solicitará permiso para mostrar notificaciones del sistema. Puedes desactivarlas cuando quieras.</small></span>
+                <input id="notify-on-complete" type="checkbox" />
+              </label>
+              <p id="desktop-notification-status" class="settings-inline-status" aria-live="polite">La preferencia se guarda localmente en este perfil de Veyra.</p>
+              <div class="settings-info-card"><strong>Salir completamente</strong><p>Usa «Cerrar Veyra» desde el menú del icono de bandeja para detener el backend y cerrar la aplicación.</p></div>
+            </div>
           </div>
 
           <div class="drawer-foot">
-            <button id="settings-cancel-btn" type="button" class="btn-mini">cancelar</button>
-            <button type="submit" class="btn-primary-slim">guardar ajustes</button>
+            <button id="settings-cancel-btn" type="button" class="btn-mini">Volver</button>
+            <button type="submit" class="btn-primary-slim">Listo</button>
           </div>
         </form>
-      </aside>
+      </div>
+    </div>
+  </section>
+  </div>
+
+  <!-- Mini Reproductor Sticky -->
+  <aside id="player-bar" class="player-bar hidden" aria-label="Reproductor multimedia">
+    <div class="player-meta">
+      <span id="player-kind-icon" aria-hidden="true">🎵</span>
+      <div class="player-text">
+        <strong id="player-title">Sin reproducción</strong>
+        <span id="player-sub" class="muted">Listo</span>
+      </div>
+    </div>
+    <audio id="audio-player" controls class="hidden"></audio>
+    <video id="video-player" controls class="hidden"></video>
+    <div class="player-actions">
+      <a id="player-download-link" class="btn-mini" href="#" download>⬇</a>
+      <button id="player-close-btn" type="button" class="btn-mini" aria-label="Cerrar reproductor">✕</button>
+    </div>
+  </aside>
+
+  <!-- Dialog: Detalles y metadatos multimedia -->
+  <dialog id="media-details-dialog" class="modal-dialog" closedby="any" aria-labelledby="media-details-title">
+    <div class="dialog-head">
+      <h2 id="media-details-title">detalles multimedia</h2>
+      <button id="media-details-close" type="button" class="btn-mini" data-close-dialog="media-details-dialog" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="dialog-body">
+      <p id="media-details-file" class="file-name"></p>
+      <div id="media-details-meta" class="diagnostics-list"></div>
+      <button id="media-details-studio" type="button" class="btn-primary-slim">⚡ abrir en Studio</button>
     </div>
   </dialog>
 
 
-  <script type="module" src="/app.js"></script>
+
+
+  <script type="module" src="/app.js?v=4.5.1"></script>
+
+  <dialog id="command-palette" class="command-palette" aria-labelledby="command-palette-title">
+    <div class="command-palette-shell">
+      <div class="command-palette-search"><span aria-hidden="true">⌕</span><input id="command-palette-input" type="search" autocomplete="off" spellcheck="false" placeholder="Buscar una sección o acción…" aria-label="Buscar una sección o acción" /><kbd>ESC</kbd></div>
+      <div class="command-palette-heading" id="command-palette-title">NAVEGAR EN VEYRA</div>
+      <div class="command-palette-list" id="command-palette-list">
+        <button type="button" class="command-item" data-palette-target="nav-home"><span class="command-item-icon">⌂</span><span><strong>Descargar</strong><small>Pegar un enlace y elegir formato</small></span></button>
+        <button type="button" class="command-item" data-palette-target="nav-queue"><span class="command-item-icon">≋</span><span><strong>Cola de descargas</strong><small>Ver trabajos activos y completados</small></span></button>
+        <button type="button" class="command-item" data-palette-target="nav-library"><span class="command-item-icon">▦</span><span><strong>Biblioteca</strong><small>Encontrar y organizar tus archivos</small></span></button>
+        <button type="button" class="command-item" data-palette-target="nav-studio"><span class="command-item-icon">✧</span><span><strong>Studio multimedia</strong><small>Convertir, comprimir y editar</small></span></button>
+        <button type="button" class="command-item" data-palette-target="nav-automation"><span class="command-item-icon">◷</span><span><strong>Automatizaciones</strong><small>Programar tareas</small></span></button>
+        <button type="button" class="command-item" data-palette-target="nav-giphy"><span class="command-item-icon">▧</span><span><strong>GIF Studio</strong><small>Explorar GIF y stickers</small></span></button>
+        <button type="button" class="command-item" data-palette-target="nav-system"><span class="command-item-icon">◈</span><span><strong>Diagnóstico</strong><small>Estado del entorno y herramientas</small></span></button>
+        <button type="button" class="command-item" data-palette-action="settings"><span class="command-item-icon">⚙</span><span><strong>Ajustes</strong><small>Preferencias, Telegram y apariencia</small></span><kbd>Ctrl ,</kbd></button>
+      </div>
+      <div class="command-palette-footer"><span>Atajos para moverte más rápido</span><span><kbd>↑</kbd><kbd>↓</kbd> navegar <kbd>↵</kbd> abrir</span></div>
+    </div>
+  </dialog>
+  <script type="module" src="/redesign.js?v=4.5.1"></script>
+
 </body>
 </html>

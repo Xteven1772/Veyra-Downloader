@@ -1,0 +1,20 @@
+VEYRA 4.3.2 — CORRECCIÓN DEL LANZADOR Y DIAGNÓSTICO DE COMPILACIÓN
+
+APLICAR
+1. Cierra Veyra.
+2. Extrae este paquete en la carpeta principal del proyecto.
+3. Reemplaza los archivos conservando sus rutas.
+4. Inicia con iniciar-veyra.vbs.
+
+CORRECCIÓN
+El lanzador anterior canalizaba stderr de Cargo directamente por Tee-Object mientras PowerShell usaba ErrorActionPreference=Stop. En Windows PowerShell 5.1, mensajes normales del compilador enviados por stderr podían transformarse en NativeCommandError y detener el script antes de capturar el diagnóstico completo.
+
+Ahora Cargo se ejecuta mediante Start-Process con stdout y stderr redirigidos a archivos separados. El proceso puede terminar y entregar su código real de salida sin que los mensajes de progreso de Rust interrumpan PowerShell.
+
+REGISTROS
+- logs\desktop-launch.log: secuencia de inicio y salida capturada.
+- logs\cargo-build.stdout.log: salida estándar de Cargo.
+- logs\cargo-build.stderr.log: salida de errores/diagnósticos de Cargo.
+- logs\veyra-backend.log: registro del backend de Veyra.
+
+No reemplaces .env, data, downloads ni credenciales.

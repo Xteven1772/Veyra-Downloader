@@ -1,0 +1,18 @@
+[[permission]]
+identifier = "desktop-preferences"
+description = "Permite a la interfaz local de Veyra consultar el estado de inicio, guardar la preferencia de bandeja y ejecutar controles limitados del shell de escritorio."
+commands.allow = [
+  "get_desktop_preferences",
+  "set_close_to_tray",
+  "get_startup_status",
+  "retry_backend_veyra",
+  "open_veyra_logs",
+  "restart_veyra",
+  "minimize_veyra",
+  "hide_veyra",
+  "toggle_maximize_veyra",
+  "is_maximized_veyra",
+  "toggle_fullscreen_veyra",
+  "close_veyra",
+  "start_dragging_veyra"
+]

@@ -1,0 +1,13 @@
+VEYRA 4.5.1 — ACTUALIZACIÓN
+
+Instalación:
+1. Cierra Veyra.
+2. Extrae este ZIP en la carpeta principal del proyecto y reemplaza los archivos incluidos respetando las rutas.
+3. Ejecuta iniciar-veyra.vbs.
+
+IMPORTANTE:
+- Esta actualización requiere recompilar Tauri para integrar el nuevo permiso IPC.
+- No borres ni reemplaces .env, data/, downloads/ ni tus archivos de biblioteca.
+- Las preferencias del espacio personal se guardan automáticamente en el perfil local del navegador/WebView.
+- La preferencia de bandeja sigue guardándose en data/desktop-preferences.json, separada de Telegram.
+- Si ya se había compilado una versión anterior, el lanzador debería detectar el cambio en src-tauri y recompilar incrementalmente.

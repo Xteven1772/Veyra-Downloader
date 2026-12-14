@@ -1,36 +1,106 @@
-// Controles nativos de ventana: solo aparecen dentro del shell de escritorio Tauri.
+// Controles nativos de ventana (Tauri 2): se usa la API oficial con permisos explícitos.
+const veyraNativeWindow = window.__TAURI__?.window?.getCurrentWindow?.();
 const veyraNativeInvoke = window.__TAURI__?.core?.invoke;
-if (typeof veyraNativeInvoke === "function") {
+if (veyraNativeWindow) {
   document.body.classList.add("is-tauri-desktop");
-  const bindNativeWindowButton = (id, command) => {
-    document.getElementById(id)?.addEventListener("click", async (event) => {
-      event.stopPropagation();
-      try { await veyraNativeInvoke(command); }
-      catch (error) { console.error("No se pudo ejecutar el control de ventana:", error); }
-    });
+  const reportWindowError = (action, error) => {
+    console.error(`Veyra: no se pudo ${action}:`, error);
+    const message = error instanceof Error ? error.message : String(error);
+    const region = document.getElementById("toast-region");
+    if (region) {
+      const toast = document.createElement("div");
+      toast.className = "toast toast-error";
+      toast.textContent = `No se pudo ${action}: ${message}`;
+      region.appendChild(toast);
+      window.setTimeout(() => toast.remove(), 6500);
+    }
   };
-  bindNativeWindowButton("desktop-minimize-btn", "minimize_veyra");
+  const runWindowAction = async (action, operation) => {
+    try { await operation(); }
+    catch (error) { reportWindowError(action, error); }
+  };
+  document.getElementById("desktop-minimize-btn")?.addEventListener("click", (event) => {
+    event.stopPropagation(); void runWindowAction("minimizar la ventana", () => veyraNativeWindow.minimize());
+  });
+  document.getElementById("desktop-tray-btn")?.addEventListener("click", (event) => {
+    event.stopPropagation(); void runWindowAction("ocultar Veyra en la bandeja", () => veyraNativeWindow.hide());
+  });
   const maximizeButton = document.getElementById("desktop-maximize-btn");
-  bindNativeWindowButton("desktop-maximize-btn", "toggle_maximize_veyra");
-  bindNativeWindowButton("desktop-fullscreen-btn", "toggle_fullscreen_veyra");
-  bindNativeWindowButton("desktop-close-btn", "close_veyra");
   const syncNativeMaximizeState = async () => {
     if (!maximizeButton) return;
     try {
-      const maximized = await veyraNativeInvoke("is_maximized_veyra");
+      const maximized = await veyraNativeWindow.isMaximized();
       maximizeButton.textContent = maximized ? "❐" : "□";
       maximizeButton.title = maximized ? "Restaurar ventana" : "Maximizar ventana";
       maximizeButton.setAttribute("aria-label", maximizeButton.title);
     } catch (error) { console.debug("No se pudo consultar el estado de la ventana:", error); }
   };
+  maximizeButton?.addEventListener("click", (event) => {
+    event.stopPropagation();
+    void runWindowAction("maximizar/restaurar la ventana", async () => {
+      await veyraNativeWindow.toggleMaximize(); await syncNativeMaximizeState();
+    });
+  });
+  document.getElementById("desktop-fullscreen-btn")?.addEventListener("click", (event) => {
+    event.stopPropagation();
+    void runWindowAction("alternar pantalla completa", async () => {
+      const fullscreen = await veyraNativeWindow.isFullscreen();
+      await veyraNativeWindow.setFullscreen(!fullscreen);
+    });
+  });
+  document.getElementById("desktop-close-btn")?.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (document.body.classList.contains("is-closing")) return;
+    document.body.classList.add("is-closing");
+    window.setTimeout(() => void runWindowAction("cerrar Veyra", () => veyraNativeWindow.close()), 125);
+  });
+
+  // En Windows, el arrastre manual funciona también cuando se pulsa sobre los textos/logotipo hijos.
+  const dragRegion = document.querySelector(".desktop-titlebar-drag");
+  dragRegion?.addEventListener("mousedown", (event) => {
+    if (event.button !== 0 || event.target.closest("button, a, input, select, textarea")) return;
+    if (event.detail === 2) {
+      void runWindowAction("maximizar/restaurar la ventana", async () => {
+        await veyraNativeWindow.toggleMaximize(); await syncNativeMaximizeState();
+      });
+      return;
+    }
+    void runWindowAction("mover la ventana", () => veyraNativeWindow.startDragging());
+  });
   void syncNativeMaximizeState();
   window.addEventListener("resize", () => window.setTimeout(syncNativeMaximizeState, 100));
-  document.getElementById("desktop-titlebar")?.addEventListener("dblclick", (event) => {
-    if (event.target.closest("button")) return;
-    void veyraNativeInvoke("toggle_maximize_veyra").catch((error) => console.error(error));
+  // Si la X oculta la ventana en la bandeja, al recuperarla hay que retirar
+  // el estado visual de cierre para que la interfaz vuelva a estar interactiva.
+  window.addEventListener("focus", () => document.body.classList.remove("is-closing"));
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) document.body.classList.remove("is-closing");
   });
+} else if (typeof veyraNativeInvoke === "function") {
+  // Degradación compatible para versiones de WebView/Tauri donde no se exponga window API global.
+  document.body.classList.add("is-tauri-desktop");
+  const fallback = (id, command) => document.getElementById(id)?.addEventListener("click", async (event) => {
+    event.stopPropagation();
+    try { await veyraNativeInvoke(command); }
+    catch (error) { console.error("Control de ventana no disponible:", error); alert(`No se pudo ejecutar ${command}: ${error}`); }
+  });
+  fallback("desktop-minimize-btn", "minimize_veyra");
+  fallback("desktop-tray-btn", "hide_veyra");
+  fallback("desktop-maximize-btn", "toggle_maximize_veyra");
+  fallback("desktop-fullscreen-btn", "toggle_fullscreen_veyra");
+  document.getElementById("desktop-close-btn")?.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (document.body.classList.contains("is-closing")) return;
+    document.body.classList.add("is-closing");
+    window.setTimeout(() => { try { Promise.resolve(veyraNativeInvoke("close_veyra")).catch((error) => console.error("No se pudo cerrar Veyra:", error)); } catch (error) { console.error("No se pudo cerrar Veyra:", error); } }, 125);
+  });
+  document.querySelector(".desktop-titlebar-drag")?.addEventListener("mousedown", (event) => {
+    if (event.button === 0 && !event.target.closest("button")) {
+      veyraNativeInvoke("start_dragging_veyra").catch((error) => console.error(error));
+    }
+  });
+  window.addEventListener("focus", () => document.body.classList.remove("is-closing"));
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) document.body.classList.remove("is-closing"); });
 }
-
 
 // Migración transparente de preferencias de Neon Matrix Studio a Veyra.
 for (const oldKey of [
@@ -44,6 +114,65 @@ for (const oldKey of [
 }
 
 const APPEARANCE_DEFAULTS = Object.freeze({ theme: "violet", accent: "#9d76ff", density: "comfortable", scale: 100, ambient: true, companion: true, backgroundMode: "theme", gradientCount: 2, bgColor1: "#100b20", bgColor2: "#21143c", bgColor3: "#080711", gradientAngle: 135, characterImage: "" });
+const WORKSPACE_PREFERENCES_KEY = "veyra-workspace-preferences";
+const WORKSPACE_DEFAULTS = Object.freeze({ startView: "home", rememberLastView: false, sidebarCollapsed: false, showHero: true, showInsights: true, showQuickAccess: true, showActivity: true, reducedMotion: false });
+const WORKSPACE_VIEWS = new Set(["home", "queue", "library", "studio", "giphy", "automation", "system"]);
+function readWorkspacePreferences() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(WORKSPACE_PREFERENCES_KEY) || "{}");
+    const merged = { ...WORKSPACE_DEFAULTS, ...(saved && typeof saved === "object" ? saved : {}) };
+    if (!WORKSPACE_VIEWS.has(merged.startView)) merged.startView = WORKSPACE_DEFAULTS.startView;
+    for (const key of ["rememberLastView", "sidebarCollapsed", "showHero", "showInsights", "showQuickAccess", "showActivity", "reducedMotion"]) merged[key] = Boolean(merged[key]);
+    return merged;
+  } catch { return { ...WORKSPACE_DEFAULTS }; }
+}
+let workspacePreferences = readWorkspacePreferences();
+function applyWorkspacePreferences() {
+  const p = workspacePreferences;
+  document.body.classList.toggle("sidebar-collapsed", p.sidebarCollapsed);
+  document.body.classList.toggle("workspace-hide-hero", !p.showHero);
+  document.body.classList.toggle("workspace-hide-insights", !p.showInsights);
+  document.body.classList.toggle("workspace-hide-quick", !p.showQuickAccess);
+  document.body.classList.toggle("workspace-hide-activity", !p.showActivity);
+  document.body.classList.toggle("workspace-reduced-motion", p.reducedMotion);
+  const button = document.getElementById("sidebar-collapse-btn");
+  if (button) {
+    button.setAttribute("aria-pressed", String(p.sidebarCollapsed));
+    button.setAttribute("aria-label", p.sidebarCollapsed ? "Expandir barra lateral" : "Contraer barra lateral");
+    button.title = p.sidebarCollapsed ? "Expandir barra lateral" : "Contraer barra lateral";
+  }
+}
+function syncWorkspacePreferenceControls() {
+  const map = {
+    "workspace-start-view": "startView", "workspace-remember-view": "rememberLastView",
+    "workspace-sidebar-collapsed": "sidebarCollapsed", "workspace-show-hero": "showHero",
+    "workspace-show-insights": "showInsights", "workspace-show-quick": "showQuickAccess",
+    "workspace-show-activity": "showActivity", "workspace-reduced-motion": "reducedMotion",
+  };
+  for (const [id, key] of Object.entries(map)) {
+    const control = document.getElementById(id);
+    if (!control) continue;
+    if (control.type === "checkbox") control.checked = Boolean(workspacePreferences[key]);
+    else control.value = workspacePreferences[key];
+  }
+}
+function saveWorkspacePreferences(changes = {}) {
+  workspacePreferences = { ...workspacePreferences, ...changes };
+  if (!WORKSPACE_VIEWS.has(workspacePreferences.startView)) workspacePreferences.startView = "home";
+  try { localStorage.setItem(WORKSPACE_PREFERENCES_KEY, JSON.stringify(workspacePreferences)); }
+  catch (error) { console.warn("Veyra: no se pudo guardar el espacio personal:", error); }
+  applyWorkspacePreferences();
+  syncWorkspacePreferenceControls();
+  const status = document.getElementById("workspace-preference-status");
+  if (status) status.textContent = "Guardado automáticamente en este equipo · " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+function resolveWorkspaceStartView() {
+  if (workspacePreferences.rememberLastView) {
+    const last = localStorage.getItem("veyra-last-view");
+    if (WORKSPACE_VIEWS.has(last)) return last;
+  }
+  return workspacePreferences.startView;
+}
 let appearancePreferences = { ...APPEARANCE_DEFAULTS };
 let refreshMatrixRain = () => {};
 let customCharacterObjectUrl = "";
@@ -130,15 +259,20 @@ function applyAppearancePreferences() {
   else if (bg.backgroundMode === "radial") customBackground = `radial-gradient(ellipse at 50% 15%, ${stops.join(", ")})`;
   root.style.setProperty("--veyra-custom-background", customBackground || "none");
   root.dataset.veyraBackground = bg.backgroundMode;
-  const avatar = document.querySelector(".hero-visual img");
-  if (avatar) avatar.src = (bg.characterImage === "indexeddb-image" ? customCharacterObjectUrl : bg.characterImage) || "/veyra-avatar.svg";
+  const avatar = document.querySelector(".hero-user-art");
+  const heroVisual = document.querySelector(".hero-visual");
+  const customArt = bg.characterImage === "indexeddb-image" ? customCharacterObjectUrl : bg.characterImage;
+  if (avatar && heroVisual) {
+    if (customArt) { avatar.src = customArt; heroVisual.classList.add("has-user-art"); }
+    else { avatar.removeAttribute("src"); heroVisual.classList.remove("has-user-art"); }
+  }
   document.body.classList.toggle("compact-mode", appearancePreferences.density === "compact");
   document.body.classList.toggle("hide-companion", !appearancePreferences.companion);
   document.body.classList.toggle("calm-effects", !appearancePreferences.ambient);
   state.rainEnabled = appearancePreferences.ambient;
   if (els.toggleRainBtn) {
     els.toggleRainBtn.style.opacity = state.rainEnabled ? "1" : "0.55";
-    els.toggleRainBtn.title = state.rainEnabled ? "Desactivar ambiente animado" : "Activar ambiente animado";
+    els.toggleRainBtn.title = state.rainEnabled ? "Desactivar ambiente visual" : "Activar ambiente visual";
   }
   if (els.miniModeBtn) els.miniModeBtn.title = appearancePreferences.density === "compact" ? "Cambiar a espacio cómodo" : "Cambiar a espacio compacto";
   localStorage.setItem("veyra-compact-mode", String(appearancePreferences.density === "compact"));
@@ -166,7 +300,7 @@ function syncAppearanceControls() {
   els.appearanceBgStop3.classList.toggle("hidden", appearancePreferences.gradientCount < 3);
   els.appearanceGradientAngleWrap.classList.toggle("hidden", !["linear", "radial"].includes(appearancePreferences.backgroundMode));
   els.appearanceBackgroundPreview.style.background = appearancePreferences.backgroundMode === "theme" ? "var(--bg-void)" : getAppearanceBackground();
-  els.appearanceCharacterStatus.textContent = appearancePreferences.characterImage ? "Ilustración personalizada activa" : "Ilustración original de Veyra";
+  els.appearanceCharacterStatus.textContent = appearancePreferences.characterImage ? "Ilustración personalizada activa" : "Motivo abstracto de Veyra";
   syncAppearancePresets();
 }
 
@@ -253,6 +387,7 @@ const els = {
   navSystem: document.getElementById("nav-system"),
   navAutomation: document.getElementById("nav-automation"),
   navGiphy: document.getElementById("nav-giphy"),
+  navSettings: document.getElementById("nav-settings"),
   miniWindowBtn: document.getElementById("mini-window-btn"),
   miniModeBtn: document.getElementById("mini-mode-btn"),
   viewHome: document.getElementById("view-home"),
@@ -262,6 +397,7 @@ const els = {
   viewSystem: document.getElementById("view-system"),
   viewAutomation: document.getElementById("view-automation"),
   viewGiphy: document.getElementById("view-giphy"),
+  viewSettings: document.getElementById("view-settings"),
   automationForm: document.getElementById("automation-form"),
   automationName: document.getElementById("automation-name"),
   automationUrl: document.getElementById("automation-url"),
@@ -378,15 +514,35 @@ const els = {
   playerDownloadLink: document.getElementById("player-download-link"),
   playerCloseBtn: document.getElementById("player-close-btn"),
   settingsBtn: document.getElementById("settings-btn"),
-  settingsDialog: document.getElementById("settings-dialog"),
+  settingsDialog: document.getElementById("view-settings"),
   settingsCloseBtn: document.getElementById("settings-close-btn"),
   settingsCancelBtn: document.getElementById("settings-cancel-btn"),
+  setTabSpace: document.getElementById("set-tab-space"),
+  setPanelSpace: document.getElementById("set-panel-space"),
+  workspaceResetBtn: document.getElementById("workspace-reset-btn"),
+  workspacePreferenceStatus: document.getElementById("workspace-preference-status"),
+  sidebarCollapseBtn: document.getElementById("sidebar-collapse-btn"),
   setTabGeneral: document.getElementById("set-tab-general"),
   setTabTelegram: document.getElementById("set-tab-telegram"),
   setTabAppearance: document.getElementById("set-tab-appearance"),
+  setTabDesktop: document.getElementById("set-tab-desktop"),
   setPanelGeneral: document.getElementById("set-panel-general"),
   setPanelTelegram: document.getElementById("set-panel-telegram"),
   setPanelAppearance: document.getElementById("set-panel-appearance"),
+  setPanelDesktop: document.getElementById("set-panel-desktop"),
+  desktopCloseToTray: document.getElementById("desktop-close-to-tray"),
+  workspaceStartView: document.getElementById("workspace-start-view"),
+  workspaceRememberView: document.getElementById("workspace-remember-view"),
+  workspaceSidebarCollapsed: document.getElementById("workspace-sidebar-collapsed"),
+  workspaceShowHero: document.getElementById("workspace-show-hero"),
+  workspaceShowInsights: document.getElementById("workspace-show-insights"),
+  workspaceShowQuick: document.getElementById("workspace-show-quick"),
+  workspaceShowActivity: document.getElementById("workspace-show-activity"),
+  workspaceReducedMotion: document.getElementById("workspace-reduced-motion"),
+  desktopPreferenceStatus: document.getElementById("desktop-preference-status"),
+  desktopNotificationStatus: document.getElementById("desktop-notification-status"),
+  titlebarLibrarySearch: document.getElementById("titlebar-library-search"),
+  titlebarLibrarySearchInput: document.getElementById("titlebar-library-search-input"),
   appearanceTheme: document.getElementById("appearance-theme"),
   appearanceAccent: document.getElementById("appearance-accent"),
   appearanceDensity: document.getElementById("appearance-density"),
@@ -521,171 +677,142 @@ function setupDialogFallbacks() {
   }
 }
 
-// ---------------- Right-Side Settings Drawer (Navigation Drawer Guide) ----------------
+// ---------------- Settings Workspace ----------------
 let closeSettingsDrawer = () => {};
+let settingsReturnView = "home";
 
 function setupSettingsDrawer() {
-  const drawer = els.settingsDialog;
-  const openBtn = els.settingsBtn;
-  const scroller = drawer.querySelector(".Drawer-scroller");
-  const sheet = drawer.querySelector(".Drawer-sheet");
-  if (!scroller || !sheet) return;
+  const workspace = els.settingsDialog;
+  const openButton = els.settingsBtn;
+  if (!workspace || !openButton || !els.navSettings) {
+    console.error("Veyra: no se pudo inicializar el espacio de configuración.");
+    return;
+  }
 
-  async function openDrawer() {
-    drawer.showModal();
-    if (!CSS.supports("scroll-initial-target", "nearest")) {
-      scroller.scrollTo({ left: 0, behavior: "instant" });
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  let activeSettingsTab = "space";
+  const settingsTabs = {
+    space: [els.setTabSpace, els.setPanelSpace, "Mi espacio", "Organiza el inicio, la navegación y la cantidad de información que quieres ver."],
+    general: [els.setTabGeneral, els.setPanelGeneral, "General", "Ajusta descargas, compatibilidad y comportamiento general."],
+    appearance: [els.setTabAppearance, els.setPanelAppearance, "Apariencia", "Personaliza el ambiente visual y la identidad de tu espacio."],
+    telegram: [els.setTabTelegram, els.setPanelTelegram, "Telegram y servicios", "Administra las integraciones y las credenciales de servicios externos."],
+    desktop: [els.setTabDesktop, els.setPanelDesktop, "Escritorio", "Controla la ventana, la bandeja del sistema y el comportamiento de Veyra en Windows."],
+  };
+
+  const switchSettingsTab = (tab) => {
+    if (!settingsTabs[tab]) tab = "space";
+    activeSettingsTab = tab;
+    for (const [name, [button, panel]] of Object.entries(settingsTabs)) {
+      const active = name === tab;
+      button?.classList.toggle("is-active", active);
+      button?.setAttribute("aria-selected", String(active));
+      panel?.classList.toggle("hidden", !active);
     }
-    scroller.scrollTo({ left: sheet.offsetWidth, behavior: "auto" });
-  }
+    const selected = settingsTabs[tab];
+    if (selected) {
+      const title = document.getElementById("settings-current-title");
+      const description = document.getElementById("settings-current-description");
+      if (title) title.textContent = selected[2];
+      if (description) description.textContent = selected[3];
+    }
+    const saveButton = workspace.querySelector('.drawer-foot button[type="submit"]');
+    if (saveButton) saveButton.textContent = ["general", "telegram"].includes(activeSettingsTab) ? "Guardar ajustes" : "Listo";
+  };
 
-  function closeDrawer() {
-    if (!drawer.open) return;
-    scroller.scrollTo({ left: 0, behavior: "auto" });
-  }
-
-  closeSettingsDrawer = closeDrawer;
-
-  if (!CSS.supports("animation-timeline: scroll()")) {
-    scroller.addEventListener("scroll", () => {
-      const ratio = Math.max(0, Math.min(1, scroller.scrollLeft / Math.max(1, sheet.offsetWidth)));
-      drawer.style.setProperty("--drawer-backdrop", String(ratio));
+  function openSettings(tab = "space") {
+    if (state.activeView !== "settings") settingsReturnView = state.activeView || "home";
+    switchSettingsTab(tab);
+    switchView("settings");
+    openButton.setAttribute("aria-expanded", "true");
+    requestAnimationFrame(() => {
+      const activePanel = workspace.querySelector('[role="tabpanel"]:not(.hidden)');
+      activePanel?.querySelector("input,select,button,textarea")?.focus({ preventScroll: true });
     });
   }
 
-  const visibleThreshold = Math.min(0.02, 1 / Math.max(320, window.innerWidth));
-  const observer = new IntersectionObserver(
-    (entries) => {
-      const entry = entries.at(-1);
-      if (!entry) return;
-      if (entry.intersectionRatio < visibleThreshold && drawer.open) {
-        drawer.close();
-        openBtn.setAttribute("aria-expanded", "false");
-      } else if (entry.intersectionRatio >= 0.99 && drawer.open) {
-        openBtn.setAttribute("aria-expanded", "true");
-      }
-    },
-    { root: drawer, threshold: [visibleThreshold, 1] },
-  );
-  observer.observe(sheet);
+  function returnToPreviousView() {
+    openButton.setAttribute("aria-expanded", "false");
+    switchView(settingsReturnView === "settings" ? "home" : settingsReturnView);
+  }
 
-  openBtn.addEventListener("click", () => void openDrawer());
-  els.settingsCloseBtn.addEventListener("click", closeDrawer);
-  els.settingsCancelBtn.addEventListener("click", closeDrawer);
-
-  drawer.addEventListener("click", (event) => {
-    if (!sheet.contains(event.target)) closeDrawer();
-  });
-
-  drawer.addEventListener("cancel", (event) => {
-    if (event.cancelable) {
-      event.preventDefault();
-      closeDrawer();
-    }
-  });
-
-  const settingsTabs = {
-    general: [els.setTabGeneral, els.setPanelGeneral],
-    telegram: [els.setTabTelegram, els.setPanelTelegram],
-    appearance: [els.setTabAppearance, els.setPanelAppearance],
-  };
-  const switchSettingsTab = (tab) => {
-    for (const [name, [button, panel]] of Object.entries(settingsTabs)) {
-      const active = name === tab;
-      button.classList.toggle("is-active", active);
-      button.setAttribute("aria-selected", String(active));
-      panel.classList.toggle("hidden", !active);
-    }
-  };
-
+  closeSettingsDrawer = returnToPreviousView;
+  openButton.addEventListener("click", () => openSettings("space"));
+  els.navSettings.addEventListener("click", () => openSettings("space"));
+  els.settingsCloseBtn.addEventListener("click", returnToPreviousView);
+  els.settingsCancelBtn.addEventListener("click", returnToPreviousView);
+  els.setTabSpace.addEventListener("click", () => switchSettingsTab("space"));
   els.setTabGeneral.addEventListener("click", () => switchSettingsTab("general"));
-  els.setTabTelegram.addEventListener("click", () => switchSettingsTab("telegram"));
   els.setTabAppearance.addEventListener("click", () => switchSettingsTab("appearance"));
+  els.setTabTelegram.addEventListener("click", () => switchSettingsTab("telegram"));
+  els.setTabDesktop.addEventListener("click", () => switchSettingsTab("desktop"));
+
+  // Preferencias del espacio personal: locales e independientes de Telegram.
+  syncWorkspacePreferenceControls();
+  applyWorkspacePreferences();
+  const workspaceControlIds = [
+    "workspace-start-view", "workspace-remember-view", "workspace-sidebar-collapsed",
+    "workspace-show-hero", "workspace-show-insights", "workspace-show-quick",
+    "workspace-show-activity", "workspace-reduced-motion",
+  ];
+  const readWorkspaceControls = () => saveWorkspacePreferences({
+    startView: els.workspaceStartView?.value || "home",
+    rememberLastView: Boolean(els.workspaceRememberView?.checked),
+    sidebarCollapsed: Boolean(els.workspaceSidebarCollapsed?.checked),
+    showHero: Boolean(els.workspaceShowHero?.checked),
+    showInsights: Boolean(els.workspaceShowInsights?.checked),
+    showQuickAccess: Boolean(els.workspaceShowQuick?.checked),
+    showActivity: Boolean(els.workspaceShowActivity?.checked),
+    reducedMotion: Boolean(els.workspaceReducedMotion?.checked),
+  });
+  for (const id of workspaceControlIds) {
+    document.getElementById(id)?.addEventListener("change", readWorkspaceControls);
+  }
+  els.workspaceResetBtn?.addEventListener("click", () => saveWorkspacePreferences({ ...WORKSPACE_DEFAULTS }));
+
+  // La preferencia de bandeja se guarda en un archivo separado, fuera de los
+  // ajustes de descargas y Telegram.
+  const nativeInvoke = window.__TAURI__?.core?.invoke;
+  if (typeof nativeInvoke === "function") {
+    void nativeInvoke("get_desktop_preferences").then((preferences) => {
+      if (els.desktopCloseToTray) els.desktopCloseToTray.checked = Boolean(preferences?.closeToTray);
+      if (els.desktopPreferenceStatus) els.desktopPreferenceStatus.textContent = preferences?.closeToTray
+        ? "Activado: al cerrar, Veyra permanece en la bandeja del sistema."
+        : "Desactivado: al cerrar, Veyra termina su backend y sale completamente.";
+    }).catch((error) => {
+      console.error("Veyra: no se pudieron leer las preferencias de escritorio:", error);
+      if (els.desktopPreferenceStatus) els.desktopPreferenceStatus.textContent = `No se pudieron leer las preferencias nativas. Comprueba que Veyra esté actualizada: ${error}`;
+      if (els.desktopCloseToTray) els.desktopCloseToTray.disabled = true;
+    });
+    els.desktopCloseToTray?.addEventListener("change", async () => {
+      els.desktopCloseToTray.disabled = true;
+      try {
+        const preferences = await nativeInvoke("set_close_to_tray", { enabled: els.desktopCloseToTray.checked });
+        els.desktopCloseToTray.checked = Boolean(preferences?.closeToTray);
+        els.desktopPreferenceStatus.textContent = els.desktopCloseToTray.checked
+          ? "Activado: al pulsar ×, Veyra se ocultará y seguirá disponible desde la bandeja."
+          : "Desactivado: al pulsar ×, Veyra cerrará también su backend.";
+      } catch (error) {
+        els.desktopCloseToTray.checked = !els.desktopCloseToTray.checked;
+        els.desktopPreferenceStatus.textContent = `No se pudo guardar la preferencia: ${error}`;
+      } finally { els.desktopCloseToTray.disabled = false; }
+    });
+  } else if (els.desktopCloseToTray) {
+    els.desktopCloseToTray.disabled = true;
+    if (els.desktopPreferenceStatus) els.desktopPreferenceStatus.textContent = "Esta opción está disponible en la aplicación de escritorio Tauri.";
+  }
 }
 
-// ---------------- Purple Matrix Rain Canvas ----------------
+// ---------------- Veyra ambience (low resource) ----------------
+// Se sustituyó la lluvia de caracteres por una capa ambiental CSS. No mantiene
+// requestAnimationFrame ni repinta un canvas en segundo plano.
 function initMatrixRain() {
-  const canvas = els.canvas;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-
-  const glyphs = "ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ0123456789◈";
-  const fontSize = 15;
-  let columns = 0;
-  let drops = [];
-  let rafId = 0;
-  let lastFrame = 0;
-  const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-
-  const resize = () => {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
-    columns = Math.max(1, Math.floor(canvas.width / fontSize));
-    drops = Array.from({ length: columns }, () => Math.floor(Math.random() * (canvas.height / fontSize)));
+  if (els.canvas) els.canvas.hidden = true;
+  const syncAmbientState = () => {
+    document.body.classList.toggle("ambient-effects", Boolean(state.rainEnabled));
+    document.body.classList.toggle("calm-effects", !state.rainEnabled);
   };
-
-  const drawStaticBackdrop = () => {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.font = `${fontSize}px ui-monospace, Consolas, monospace`;
-    for (let i = 0; i < columns; i += 3) {
-      const ch = glyphs[(i * 7) % glyphs.length];
-      ctx.fillStyle = "rgba(157, 78, 221, 0.22)";
-      ctx.fillText(ch, i * fontSize, ((i * 37) % Math.max(200, canvas.height)) + fontSize);
-    }
-  };
-
-  const tick = (now) => {
-    if (!state.rainEnabled || reducedMotionQuery.matches) return;
-    if (now - lastFrame >= 58) {
-      lastFrame = now;
-      ctx.fillStyle = "rgba(7, 4, 12, 0.16)";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.font = `${fontSize}px ui-monospace, Consolas, monospace`;
-
-      for (let i = 0; i < drops.length; i++) {
-        const ch = glyphs[Math.floor(Math.random() * glyphs.length)];
-        const x = i * fontSize;
-        const y = drops[i] * fontSize;
-        const bright = Math.random() > 0.94;
-        ctx.fillStyle = bright ? "rgba(245, 238, 255, 0.8)" : "rgba(157, 78, 221, 0.58)";
-        ctx.fillText(ch, x, y);
-        if (y > canvas.height && Math.random() > 0.978) {
-          drops[i] = 0;
-        }
-        drops[i]++;
-      }
-    }
-    rafId = requestAnimationFrame(tick);
-  };
-
-  const syncRainState = () => {
-    cancelAnimationFrame(rafId);
-    if (!state.rainEnabled) {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      return;
-    }
-    if (reducedMotionQuery.matches) {
-      drawStaticBackdrop();
-      return;
-    }
-    rafId = requestAnimationFrame(tick);
-  };
-
-  refreshMatrixRain = syncRainState;
-
-  window.addEventListener("resize", () => {
-    resize();
-    if (!state.rainEnabled || reducedMotionQuery.matches) syncRainState();
-  });
-  reducedMotionQuery.addEventListener("change", syncRainState);
-
-  els.toggleRainBtn.addEventListener("click", () => {
-    updateAppearance({ ambient: !state.rainEnabled });
-  });
-
-  resize();
-  syncRainState();
+  refreshMatrixRain = syncAmbientState;
+  els.toggleRainBtn?.addEventListener("click", () => updateAppearance({ ambient: !state.rainEnabled }));
+  syncAmbientState();
 }
 
 // ---------------- API & WebSocket ----------------
@@ -724,18 +851,44 @@ function showToast(message, type = "info", duration = 4600) {
 }
 
 async function apiFetch(path, options = {}) {
-  let res;
-  try {
-    res = await fetch(path, {
-      ...options,
-      headers: { "content-type": "application/json", ...(options.headers ?? {}) },
-    });
-  } catch (error) {
-    throw new Error("No se pudo conectar con el servicio local de Veyra. Comprueba que la aplicación siga abierta.", { cause: error });
+  const { timeoutMs, signal: externalSignal, ...fetchOptions } = options;
+  const method = String(fetchOptions.method || "GET").toUpperCase();
+  // Las lecturas de pantalla no deben quedarse esperando indefinidamente.
+  // Las operaciones que modifican/procesan archivos conservan un margen mayor.
+  const requestTimeout = Number.isFinite(timeoutMs)
+    ? Math.max(1000, timeoutMs)
+    : (["GET", "HEAD"].includes(method) ? 20000 : 5 * 60 * 1000);
+  const controller = new AbortController();
+  const abortFromCaller = () => controller.abort(externalSignal?.reason);
+  if (externalSignal) {
+    if (externalSignal.aborted) abortFromCaller();
+    else externalSignal.addEventListener("abort", abortFromCaller, { once: true });
   }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(explainError(data.error || data.message, res.status));
-  return data;
+  const timer = window.setTimeout(
+    () => controller.abort(new DOMException("Tiempo de espera agotado", "TimeoutError")),
+    requestTimeout,
+  );
+
+  try {
+    const res = await fetch(path, {
+      ...fetchOptions,
+      signal: controller.signal,
+      headers: { "content-type": "application/json", ...(fetchOptions.headers ?? {}) },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(explainError(data.error || data.message, res.status));
+    return data;
+  } catch (error) {
+    if (externalSignal?.aborted) throw error;
+    if (controller.signal.aborted) {
+      throw new Error(`El servicio local tardó demasiado en responder (${Math.round(requestTimeout / 1000)} s). Comprueba el backend y vuelve a intentarlo.`, { cause: error });
+    }
+    if (error instanceof Error && !/Failed to fetch|NetworkError|fetch/i.test(error.message)) throw error;
+    throw new Error("No se pudo conectar con el servicio local de Veyra. Comprueba que la aplicación siga abierta.", { cause: error });
+  } finally {
+    window.clearTimeout(timer);
+    externalSignal?.removeEventListener("abort", abortFromCaller);
+  }
 }
 
 function connectWebSocket() {
@@ -1793,7 +1946,7 @@ async function repeatDownloadJob(job) {
 }
 
 async function loadAppInfo() {
-  const info = await apiFetch("/api/info");
+  const info = await apiFetch("/api/info", { timeoutMs: 30000 });
   state.profiles = info.profiles ?? [];
   state.selectedProfile = info.settings?.defaultProfile ?? "video_1080p60";
 
@@ -1849,13 +2002,22 @@ async function loadAppInfo() {
 
 async function loadLibrary() {
   try {
-    const data = await apiFetch("/api/files");
+    const data = await apiFetch("/api/files", { timeoutMs: 60000 });
     state.files = data.files ?? [];
     renderLibrary();
     renderStudioFileOptions();
     renderHomeDashboard();
-  } catch {
-    // Ignore transient library fetch issues
+    return true;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (!state.files.length && els.studioFile) {
+      els.studioFile.replaceChildren(new Option("No se pudo cargar la biblioteca. Vuelve a entrar o reintenta.", ""));
+    }
+    if (["studio", "library"].includes(state.activeView)) {
+      showToast(`Biblioteca no disponible: ${message}`, "error", 6500);
+    }
+    console.warn("Veyra: no se pudo actualizar la biblioteca:", error);
+    return false;
   }
 }
 
@@ -1863,7 +2025,7 @@ async function loadLibrary() {
 function maybeNotifyCompletion(job) {
   if (!els.notifyOnComplete.checked || !("Notification" in window) || Notification.permission !== "granted") return;
   try {
-    new Notification("Veyra Studio", {
+    new Notification("Veyra", {
       body: `${job.title || "Descarga"} terminó correctamente.`,
       icon: "/icon.svg",
     });
@@ -1880,7 +2042,7 @@ async function showMediaDetails(file) {
   addSystemRow(els.mediaDetailsMeta, "Estado", "Leyendo metadatos con FFprobe…");
   els.mediaDetailsDialog.showModal();
   try {
-    const metadata = await apiFetch(`/api/files/metadata?file=${encodeURIComponent(file.relativePath)}`);
+    const metadata = await apiFetch(`/api/files/metadata?file=${encodeURIComponent(file.relativePath)}`, { timeoutMs: 60000 });
     els.mediaDetailsMeta.replaceChildren();
     const rows = [
       ["Formato", metadata.format || "Desconocido"],
@@ -2404,7 +2566,7 @@ async function scanExactDuplicates() {
   els.scanDuplicatesBtn.disabled = true;
   els.storageDuplicates.textContent = "Calculando hashes SHA-256…";
   try {
-    const result = await apiFetch("/api/storage/duplicates");
+    const result = await apiFetch("/api/storage/duplicates", { timeoutMs: 5 * 60 * 1000 });
     els.storageDuplicates.replaceChildren();
     if (!result.groups?.length) addSystemRow(els.storageDuplicates, "Resultado", "No se encontraron duplicados exactos.");
     for (const group of (result.groups || []).slice(0, 20)) {
@@ -2435,7 +2597,7 @@ async function scanExactDuplicates() {
 async function loadSystemInfo() {
   els.systemStatus.textContent = "Analizando almacenamiento y dependencias…";
   try {
-    const [storage, diagnostics] = await Promise.all([apiFetch("/api/storage"), apiFetch("/api/diagnostics")]);
+    const [storage, diagnostics] = await Promise.all([apiFetch("/api/storage", { timeoutMs: 60000 }), apiFetch("/api/diagnostics", { timeoutMs: 30000 })]);
     renderSystemInfo(storage, diagnostics);
   } catch (error) {
     els.systemStatus.textContent = error instanceof Error ? error.message : String(error);
@@ -2444,19 +2606,8 @@ async function loadSystemInfo() {
 
 async function loadLocalPreferences() {
   appearancePreferences = readAppearancePreferences();
-  // Migra imágenes antiguas guardadas como data URL hacia IndexedDB, que admite archivos grandes.
-  if (appearancePreferences.characterImage.startsWith("data:image/")) {
-    try {
-      const response = await fetch(appearancePreferences.characterImage);
-      await storeCharacterImage(await response.blob());
-      appearancePreferences.characterImage = "indexeddb-image";
-      saveAppearancePreferences();
-    } catch (error) { console.warn("No se pudo migrar la ilustración personalizada a IndexedDB:", error); }
-  }
-  if (appearancePreferences.characterImage === "indexeddb-image") {
-    try { await loadCharacterImage(); } catch (error) { console.warn("No se pudo cargar la ilustración personalizada:", error); appearancePreferences.characterImage = ""; }
-  }
-  // Conserva la preferencia compacta histórica cuando todavía no hay ajustes visuales guardados.
+  // Aplica y refleja los ajustes síncronos primero: nunca bloquea la interfaz
+  // mientras IndexedDB migra o recupera una ilustración pesada.
   if (localStorage.getItem("veyra-appearance") === null && localStorage.getItem("veyra-compact-mode") === "true") {
     appearancePreferences.density = "compact";
   }
@@ -2468,10 +2619,33 @@ async function loadLocalPreferences() {
   els.miniModeBtn.title = appearancePreferences.density === "compact" ? "Cambiar a espacio cómodo" : "Cambiar a espacio compacto";
   els.autoRefreshLibrary.checked = localStorage.getItem("veyra-auto-refresh-library") !== "false";
   els.notifyOnComplete.checked = localStorage.getItem("veyra-notify-complete") === "true";
+
+  // Migra imágenes antiguas guardadas como data URL hacia IndexedDB, que admite archivos grandes.
+  if (appearancePreferences.characterImage.startsWith("data:image/")) {
+    try {
+      const response = await fetch(appearancePreferences.characterImage);
+      await storeCharacterImage(await response.blob());
+      appearancePreferences.characterImage = "indexeddb-image";
+      saveAppearancePreferences();
+    } catch (error) { console.warn("No se pudo migrar la ilustración personalizada a IndexedDB:", error); }
+  }
+  if (appearancePreferences.characterImage === "indexeddb-image") {
+    let imageTimeout = 0;
+    try {
+      await Promise.race([
+        loadCharacterImage(),
+        new Promise((_, reject) => { imageTimeout = window.setTimeout(() => reject(new Error("La lectura de la ilustración tardó demasiado.")), 6000); }),
+      ]);
+    } catch (error) {
+      console.warn("No se pudo cargar la ilustración personalizada:", error);
+      // No borramos la preferencia guardada: se podrá recuperar en otro intento.
+    } finally { window.clearTimeout(imageTimeout); }
+  }
+  applyAppearancePreferences();
+  syncAppearanceControls();
 }
 
 function switchView(view) {
-  state.activeView = view;
   const views = {
     home: [els.navHome, els.viewHome],
     queue: [els.navQueue, els.viewQueue],
@@ -2480,18 +2654,44 @@ function switchView(view) {
     system: [els.navSystem, els.viewSystem],
     automation: [els.navAutomation, els.viewAutomation],
     giphy: [els.navGiphy, els.viewGiphy],
+    settings: [els.navSettings, els.viewSettings],
   };
-  for (const [name, [nav, panel]] of Object.entries(views)) {
-    nav.classList.toggle("is-active", name === view);
-    panel.classList.toggle("hidden", name !== view);
+  if (!Object.hasOwn(views, view)) {
+    console.warn(`Veyra: se ignoró una sección desconocida: ${view}`);
+    return;
   }
+
+  state.activeView = view;
+  if (view !== "settings" && WORKSPACE_VIEWS.has(view) && workspacePreferences.rememberLastView) {
+    try { localStorage.setItem("veyra-last-view", view); } catch (error) { console.warn("No se pudo recordar la última sección:", error); }
+  }
+  els.settingsBtn?.setAttribute("aria-expanded", String(view === "settings"));
+  for (const [name, [nav, panel]] of Object.entries(views)) {
+    if (nav) {
+      nav.classList.toggle("is-active", name === view);
+      if (name === view) nav.setAttribute("aria-current", "page");
+      else nav.removeAttribute("aria-current");
+    }
+    panel?.classList.toggle("hidden", name !== view);
+  }
+
+  // Notifica el cambio de vista para la animación de entrada. Este evento es
+  // unidireccional: no observa mutaciones de class y no puede generar bucles.
+  window.dispatchEvent(new CustomEvent("veyra:viewchange", { detail: { view } }));
+  document.querySelectorAll("[data-media-route]").forEach((button) => {
+    button.classList.toggle("is-active", button.dataset.mediaRoute === view);
+  });
+
+  // La vista se muestra de inmediato; su contenido se actualiza en segundo plano.
+  // Ninguna petición de red puede impedir cambiar a otra sección.
   if (view === "library" || view === "studio") void loadLibrary();
-  if (view === "system") void loadSystemInfo();
-  if (view === "automation") void loadAutomations();
-  if (view === "giphy") {
+  else if (view === "system") void loadSystemInfo();
+  else if (view === "automation") void loadAutomations();
+  else if (view === "giphy") {
     state.giphyFavoriteView = false;
     els.giphySearch.value = "";
     els.giphyCategories.querySelectorAll("[data-giphy-category]").forEach((button) => button.classList.toggle("is-active", button.dataset.giphyCategory === "anime"));
+    // Se conserva la categoría Anime como vista inicial solicitada.
     void loadGiphy("", "category", false, "anime");
   }
 }
@@ -2549,6 +2749,21 @@ function wireEvents() {
   els.navSystem.addEventListener("click", () => switchView("system"));
   els.navAutomation.addEventListener("click", () => switchView("automation"));
   els.navGiphy.addEventListener("click", () => switchView("giphy"));
+  els.sidebarCollapseBtn?.addEventListener("click", () => {
+    const next = !workspacePreferences.sidebarCollapsed;
+    saveWorkspacePreferences({ sidebarCollapsed: next });
+  });
+  document.querySelectorAll("[data-media-route]").forEach((button) => {
+    button.addEventListener("click", () => switchView(button.dataset.mediaRoute));
+  });
+  els.titlebarLibrarySearch?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const query = els.titlebarLibrarySearchInput?.value.trim() || "";
+    switchView("library");
+    els.librarySearch.value = query;
+    renderLibrary();
+    els.librarySearch.focus({ preventScroll: true });
+  });
   els.miniWindowBtn.addEventListener("click", () => {
     const popup = window.open("/mini", "veyra-mini", "popup=yes,width=420,height=620,resizable=yes,scrollbars=no");
     if (popup) popup.focus(); else appendConsoleLine("El navegador bloqueó la ventana emergente de Veyra Mini.", "error");
@@ -2562,10 +2777,7 @@ function wireEvents() {
     els.miniModeBtn.title = density === "compact" ? "Cambiar a espacio cómodo" : "Cambiar a espacio compacto";
   });
 
-  els.homeCustomizeBtn.addEventListener("click", () => {
-    els.settingsBtn.click();
-    requestAnimationFrame(() => els.setTabAppearance.click());
-  });
+  els.homeCustomizeBtn.addEventListener("click", () => els.settingsBtn.click());
   els.homeOpenQueue.addEventListener("click", () => switchView("queue"));
   document.querySelectorAll("[data-home-view]").forEach((button) => {
     button.addEventListener("click", () => switchView(button.dataset.homeView));
@@ -2686,7 +2898,11 @@ function wireEvents() {
     }
     if (event.key === "F11" && typeof window.__TAURI__?.core?.invoke === "function") {
       event.preventDefault();
-      void window.__TAURI__.core.invoke("toggle_fullscreen_veyra");
+      if (veyraNativeWindow) {
+        void veyraNativeWindow.isFullscreen().then((active) => veyraNativeWindow.setFullscreen(!active)).catch((error) => console.error(error));
+      } else {
+        void window.__TAURI__.core.invoke("toggle_fullscreen_veyra");
+      }
       return;
     }
     if (event.altKey && event.shiftKey && event.key.toLowerCase() === "d") {
@@ -2861,15 +3077,30 @@ function wireEvents() {
   els.notifyOnComplete.addEventListener("change", async () => {
     localStorage.setItem("veyra-notify-complete", String(els.notifyOnComplete.checked));
     if (els.notifyOnComplete.checked && "Notification" in window && Notification.permission === "default") {
-      const permission = await Notification.requestPermission();
-      if (permission !== "granted") {
+      try {
+        const permission = await Notification.requestPermission();
+        if (permission !== "granted") {
+          els.notifyOnComplete.checked = false;
+          localStorage.setItem("veyra-notify-complete", "false");
+          if (els.desktopNotificationStatus) els.desktopNotificationStatus.textContent = "Permiso no concedido. Puedes activarlo más tarde desde la configuración del sistema.";
+        } else if (els.desktopNotificationStatus) {
+          els.desktopNotificationStatus.textContent = "Notificaciones activadas para las descargas completadas.";
+        }
+      } catch (error) {
         els.notifyOnComplete.checked = false;
         localStorage.setItem("veyra-notify-complete", "false");
+        if (els.desktopNotificationStatus) els.desktopNotificationStatus.textContent = `Este entorno bloqueó las notificaciones: ${error instanceof Error ? error.message : String(error)}`;
       }
     } else if (!("Notification" in window)) {
       els.notifyOnComplete.checked = false;
       localStorage.setItem("veyra-notify-complete", "false");
-      els.systemStatus.textContent = "Este navegador no admite notificaciones de escritorio.";
+      if (els.desktopNotificationStatus) els.desktopNotificationStatus.textContent = "Este entorno no ofrece notificaciones de escritorio.";
+    } else if (els.notifyOnComplete.checked && Notification.permission === "denied") {
+      els.notifyOnComplete.checked = false;
+      localStorage.setItem("veyra-notify-complete", "false");
+      if (els.desktopNotificationStatus) els.desktopNotificationStatus.textContent = "Las notificaciones están bloqueadas en Windows/WebView. Revisa los permisos de notificación de Veyra en la configuración del sistema.";
+    } else if (els.notifyOnComplete.checked && Notification.permission === "granted" && els.desktopNotificationStatus) {
+      els.desktopNotificationStatus.textContent = "Notificaciones activadas para las descargas completadas.";
     }
   });
   els.libZipSelectedBtn.addEventListener("click", () => {
@@ -2893,6 +3124,11 @@ function wireEvents() {
 
   els.settingsForm.addEventListener("submit", async (e) => {
     e.preventDefault();
+    const activeTab = document.querySelector(".settings-nav-item.is-active")?.id || "set-tab-space";
+    if (!["set-tab-general", "set-tab-telegram"].includes(activeTab)) {
+      closeSettingsDrawer();
+      return;
+    }
     try {
       await apiFetch("/api/settings", {
         method: "PUT",
@@ -2967,18 +3203,37 @@ function wireEvents() {
 }
 
 async function bootstrapSession() {
-  await loadAppInfo();
-  await loadLibrary();
+  // La conexión en vivo no depende de que los endpoints REST terminen primero.
+  try { connectWebSocket(); }
+  catch (error) { console.warn("Veyra: no se pudo abrir la conexión en vivo:", error); }
+
+  const infoTask = loadAppInfo().catch((error) => {
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn("Veyra: no se pudo cargar la configuración del servidor:", error);
+    showToast(`El backend aún no responde: ${message}`, "error", 7000);
+  });
+  // Si la vista inicial ya lanzó su propia carga, no duplicamos la petición.
+  const libraryTask = ["library", "studio"].includes(state.activeView) ? Promise.resolve() : loadLibrary();
   updateAutomationScheduleFields();
-  connectWebSocket();
+  await Promise.allSettled([infoTask, libraryTask]);
 }
 
+// La interfaz debe seguir siendo navegable aunque una preferencia local o
+// IndexedDB tarde en responder. Antes se esperaba aquí, bloqueando wireEvents()
+// y dejando todos los botones sin manejadores hasta terminar la lectura.
 setupDialogFallbacks();
 setupSettingsDrawer();
 initMatrixRain();
-await loadLocalPreferences();
 renderHomeDashboard();
 renderUserPresets();
 populateWorkflowPresets();
 wireEvents();
+applyWorkspacePreferences();
+syncWorkspacePreferenceControls();
+const preferredStartupView = resolveWorkspaceStartView();
+if (preferredStartupView !== "home") switchView(preferredStartupView);
+void loadLocalPreferences().catch((error) => {
+  console.error("Veyra: no se pudieron cargar algunas preferencias locales:", error);
+  showToast("La interfaz está lista, pero algunas preferencias no pudieron cargarse.", "warning", 7000);
+});
 void bootstrapSession();

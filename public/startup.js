@@ -3,6 +3,7 @@
 
   const tauri = window.__TAURI__;
   const invoke = tauri?.core?.invoke;
+  const nativeWindow = tauri?.window?.getCurrentWindow?.();
   const listen = tauri?.event?.listen;
   const phaseLabels = {
     checking: "PREPARANDO EL ENTORNO",
@@ -62,18 +63,48 @@
     }
   }
 
-  if (typeof invoke === "function") {
+  async function runWindowAction(action, fn) {
+    try { await fn(); }
+    catch (error) {
+      console.error(`Veyra: no se pudo ${action}:`, error);
+      message.textContent = `No se pudo ${action}: ${error instanceof Error ? error.message : String(error)}`;
+    }
+  }
+
+  if (nativeWindow) {
+    $("startup-minimize").addEventListener("click", () => void runWindowAction("minimizar", () => nativeWindow.minimize()));
+    $("startup-maximize").addEventListener("click", () => void runWindowAction("maximizar/restaurar", async () => {
+      await nativeWindow.toggleMaximize(); await syncStartupMaximize();
+    }));
+    $("startup-close").addEventListener("click", () => {
+      if (document.body.classList.contains("is-closing")) return;
+      document.body.classList.add("is-closing");
+      window.setTimeout(() => void runWindowAction("cerrar Veyra", () => nativeWindow.close()), 125);
+    });
+    const startupDrag = document.querySelector(".startup-topbar");
+    startupDrag?.addEventListener("mousedown", (event) => {
+      if (event.button !== 0 || event.target.closest("button")) return;
+      if (event.detail === 2) {
+        void runWindowAction("maximizar/restaurar", async () => { await nativeWindow.toggleMaximize(); await syncStartupMaximize(); });
+      } else {
+        void runWindowAction("mover la ventana", () => nativeWindow.startDragging());
+      }
+    });
+  } else if (typeof invoke === "function") {
     $("startup-minimize").addEventListener("click", () => void invoke("minimize_veyra"));
     $("startup-maximize").addEventListener("click", async () => {
-      try { await invoke("toggle_maximize_veyra"); await syncStartupMaximize(); } catch { /* se deja actuar al SO */ }
+      try { await invoke("toggle_maximize_veyra"); await syncStartupMaximize(); } catch (error) { console.error(error); }
     });
-    $("startup-close").addEventListener("click", () => void invoke("close_veyra"));
+    $("startup-close").addEventListener("click", () => {
+      if (document.body.classList.contains("is-closing")) return;
+      document.body.classList.add("is-closing");
+      window.setTimeout(() => void invoke("close_veyra"), 125);
+    });
   }
 
   async function syncStartupMaximize() {
-    if (typeof invoke !== "function") return;
     try {
-      const maximized = await invoke("is_maximized_veyra");
+      const maximized = nativeWindow ? await nativeWindow.isMaximized() : await invoke("is_maximized_veyra");
       $("startup-maximize").textContent = maximized ? "❐" : "□";
       $("startup-maximize").title = maximized ? "Restaurar ventana" : "Maximizar ventana";
     } catch { /* sin cambios */ }

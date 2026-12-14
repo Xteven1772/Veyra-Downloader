@@ -324,7 +324,7 @@ async function getDiagnostics() {
   dataWritable = await probe(DATA_DIR);
   return {
     app: "Veyra",
-    version: "4.3.0",
+    version: "4.4.0",
     runtime: `Deno ${Deno.version.deno}`,
     platform: `${Deno.build.os} / ${Deno.build.arch}`,
     engines: { ytDlp, ffmpeg, ffprobe },
@@ -666,7 +666,7 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
   const method = req.method;
 
   if (path === "/api/health" && method === "GET") {
-    return jsonResponse({ ok: true, appName: "Veyra", version: "4.3.0", mode: "local" });
+    return jsonResponse({ ok: true, appName: "Veyra", version: "4.4.0", mode: "local" });
   }
 
   if (path === "/api/auth/status" && method === "GET") {
@@ -706,7 +706,7 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
   if (path === "/api/info" && method === "GET") {
     return jsonResponse({
       appName: "Veyra",
-      version: "4.3.0",
+      version: "4.4.0",
       mode: "local",
       localUrl: `http://127.0.0.1:${settings.port}`,
       engines: engineVersions,

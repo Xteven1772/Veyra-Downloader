@@ -1,0 +1,10 @@
+VEYRA 4.4.0 — REWORK VISUAL
+
+Extrae este ZIP en la carpeta principal del proyecto y reemplaza los archivos manteniendo las rutas.
+No borres ni reemplaces .env, data/, downloads/ ni los datos existentes.
+La actualización conserva el backend y la configuración; renueva la interfaz y la pantalla de inicio.
+
+Nuevas interacciones: Ctrl + K abre la paleta de comandos; Ctrl + , abre Ajustes; Alt + Shift + B contrae/expande la barra lateral.
+La ilustración anterior se sustituye por un motivo abstracto. El espacio de ilustración personalizada sigue disponible para futuras imágenes.
+
+No se añadió ninguna fuente remota ni dependencia de terceros.

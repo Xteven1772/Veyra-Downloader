@@ -20,9 +20,9 @@ Veyra es un centro multimedia personal para Windows, ejecutado localmente en `12
 
 ### Veyra Desktop · Tauri 2
 
-Veyra utiliza una ventana nativa Tauri con controles propios de minimizar, maximizar/restaurar y cerrar. El backend se administra como proceso privado: en modo desarrollo se ejecuta Deno sin ventana de consola para permitir la recarga desde los archivos fuente; el modo empaquetado está preparado para iniciar el backend Deno compilado como sidecar.
+Veyra utiliza una ventana nativa Tauri con controles propios de minimizar, maximizar/restaurar, pantalla completa, arrastre y cierre. Los controles usan la API de ventana de Tauri 2 con permisos explícitos tanto en la pantalla inicial como en el frontend local.
 
-Para iniciar el entorno de desarrollo sin mostrar CMD, abre `iniciar-veyra.vbs`. El lanzador inicia el entorno Tauri y mantiene sus procesos de backend ocultos. Los mensajes de inicio se guardan en `logs/desktop-launch.log` y el backend en `logs/veyra-backend.log`. Se requieren Deno 2.x, Rust/Cargo, Tauri CLI 2 y WebView2 para el entorno de desarrollo. Esta entrega todavía no activa el instalador ni se considera un paquete portable final.
+Para iniciar Veyra sin mostrar CMD, abre `iniciar-veyra.vbs`. El lanzador evita duplicados, compila el binario nativo solo cuando faltan cambios o el EXE todavía no existe y luego ejecuta la aplicación directamente; no mantiene el watcher `cargo tauri dev` en segundo plano. Deno 2.x, Rust/Cargo y WebView2 siguen siendo necesarios para este entorno de desarrollo. Al cerrar la ventana, Veyra detiene el backend que inició o adoptó y libera el puerto local 8765. Los registros se guardan en `logs/desktop-launch.log` y `logs/veyra-backend.log`. Esta entrega todavía no activa el instalador ni se considera un paquete portable final.
 
 ## Veyra 4.0.0 — nueva identidad y almacenamiento
 
@@ -139,3 +139,16 @@ downloads/
 Las carpetas se crean cuando una operación las necesita. Las descargas temporales del bot usan `.telegram-tmp/` y se limpian tras el envío; no forman parte de la biblioteca permanente. Los archivos antiguos que ya estuvieran directamente en `downloads/` se mantienen en su sitio para evitar movimientos inesperados.
 
 **Política de originales:** todas las operaciones de edición y conversión generan una copia nueva dentro de `Estudio/`. Al finalizar, puedes conservar ambas versiones, reemplazar el original (Veyra guarda un respaldo en `Estudio/Respaldo/`) o descartar la copia procesada. No hay sobrescritura automática.
+
+
+## Veyra 4.4.0 — Universe Workspace Rework
+
+- Renovación visual del espacio principal, navegación lateral, herramientas y pantallas secundarias.
+- Motivo abstracto de constelación como identidad provisional; preparado para incorporar ilustraciones del usuario más adelante.
+- Nueva paleta grafito/violeta, jerarquía tipográfica más sobria y superficies menos recargadas.
+- Paleta de comandos con `Ctrl + K`, atajo de ajustes `Ctrl + ,` y barra lateral contraíble (`Alt + Shift + B`).
+- Animaciones de entrada puntuales, respetando `prefers-reduced-motion`.
+- Reemplazo de Matrix canvas en tiempo real por resplandor CSS opcional de bajo coste.
+- Rework de pantalla de inicio para igualar el nuevo lenguaje visual.
+
+No se cambian endpoints, almacenamiento de datos ni credenciales.

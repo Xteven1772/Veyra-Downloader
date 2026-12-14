@@ -1,0 +1,23 @@
+VEYRA 4.5.0 — DESKTOP WORKSPACE
+
+Aplicación del parche
+1. Cierra Veyra.
+2. Extrae este paquete en la carpeta principal del proyecto, conservando las rutas.
+3. Reemplaza los archivos incluidos.
+4. Ejecuta iniciar-veyra.vbs como siempre.
+
+IMPORTANTE
+- No reemplaces .env ni tus carpetas data/ y downloads/.
+- El archivo nuevo data/desktop-preferences.json se crea automáticamente cuando guardas la preferencia de bandeja.
+- La primera compilación de Rust puede tardar al incorporar tray-icon e image-png. Las siguientes compilaciones serán incrementales.
+- Si la compilación muestra errores, conserva el registro completo de Cargo para poder diagnosticarlo.
+
+Configuración
+- Configuración es ahora una sección principal con categorías General, Apariencia, Telegram y Escritorio y avisos.
+- Las notificaciones al completar descargas se configuran dentro de Escritorio y avisos.
+
+Uso de la bandeja
+- En Configuración > Escritorio, activa «Al cerrar, ocultar Veyra en la bandeja».
+- El botón × ocultará la ventana y dejará Veyra disponible desde el icono junto al reloj.
+- Clic izquierdo o «Mostrar Veyra» restaura la ventana.
+- «Cerrar Veyra completamente» detiene el backend y sale de la aplicación.
