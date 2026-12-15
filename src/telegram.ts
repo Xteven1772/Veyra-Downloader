@@ -141,8 +141,8 @@ function telegramCommand(text: string): string {
 }
 
 const PROFILE_NAMES: Record<string, string> = {
-  video_1080p60: "video 1080p60 🎬",
-  video_720p60: "video 720p60 ⚡",
+  video_1080p60: "video automático · mejor calidad 🎬",
+  video_720p60: "video automático · perfil anterior 🎬",
   music_mp3: "MP3 🎵",
   music_flac: "FLAC 💎",
   music_m4a: "M4A 🎧",
@@ -793,7 +793,7 @@ export class TelegramBotService {
     await this.clearActiveGif(chatId);
   }
 
-  /** Botones según lo que se detectó: calidades reales para video, formatos para audio. */
+  /** Vídeo automático por fuente; se mantienen perfiles explícitos solo para audio. */
   private buildChoice(
     token: string,
     inspected: InspectResult | undefined,
@@ -816,8 +816,7 @@ export class TelegramBotService {
     if (isPlaylist) {
       kindLine = `${source} • ${inspected?.entries.length} pistas`;
       keyboard.push([
-        { text: "🎬 1080p60", callback_data: `dl:${token}:video_1080p60:ind` },
-        { text: "⚡ 720p60", callback_data: `dl:${token}:video_720p60:ind` },
+        { text: "🎬 Vídeo · mejor calidad automática", callback_data: `dl:${token}:video_1080p60:ind` },
       ]);
       keyboard.push(audioRow);
       keyboard.push([
@@ -828,27 +827,13 @@ export class TelegramBotService {
       kindLine = `🎧 Solo audio${dur ? ` • ${dur}` : ""} • ${source}`;
       keyboard.push(audioRow);
     } else if (fi?.hasVideo) {
-      const tiers = pickTiers(fi.heights);
-      kindLine = `🎬 Video${dur ? ` • ${dur}` : ""} • hasta ${fi.heights[0]}p • ${source}`;
-      const buttons = tiers.map((h) => {
-        const bytes = fi.approxBytes[h];
-        const big = Boolean(bytes && bytes > TELEGRAM_MAX_UPLOAD_BYTES);
-        if (big) hasOversize = true;
-        const icon = h >= 1080 ? "🎬" : h >= 720 ? "⚡" : "📱";
-        return { text: `${icon} ${h}p${bytes ? ` · ~${formatBytes(bytes)}` : ""}${big ? " ⚠️" : ""}`, callback_data: `dl:${token}:v${h}:ind` };
-      });
-      if (buttons.length === 0) {
-        // Archivo directo sin calidades que elegir: se baja tal cual.
-        kindLine = `🎬 Video${dur ? ` • ${dur}` : ""} • ${source}`;
-        buttons.push({ text: "🎬 Descargar original", callback_data: `dl:${token}:v0:ind` });
-      }
-      for (let i = 0; i < buttons.length; i += 2) keyboard.push(buttons.slice(i, i + 2));
+      kindLine = `🎬 Vídeo${dur ? ` • ${dur}` : ""} • mejor formato disponible automáticamente${fi.heights[0] ? ` · hasta ${fi.heights[0]}p` : ""} • ${source}`;
+      keyboard.push([{ text: "🎬 Descargar vídeo · automático", callback_data: `dl:${token}:video_1080p60:ind` }]);
       if (fi.hasAudio) keyboard.push(audioRow);
     } else {
       // Sin información de formatos: opciones generales.
       keyboard.push([
-        { text: "🎬 1080p60", callback_data: `dl:${token}:video_1080p60:ind` },
-        { text: "⚡ 720p60", callback_data: `dl:${token}:video_720p60:ind` },
+        { text: "🎬 Vídeo · mejor calidad automática", callback_data: `dl:${token}:video_1080p60:ind` },
       ]);
       keyboard.push(audioRow);
     }
@@ -856,18 +841,13 @@ export class TelegramBotService {
     return { keyboard, kindLine, hasOversize };
   }
 
-  /** Para el modo automático: elige formato según lo que realmente tiene la fuente. */
+  /** Para el modo automático: audio se convierte según la preferencia; vídeo usa la selección automática de yt-dlp. */
   private autoChoice(inspected: InspectResult | undefined, defaultProfile: ProfileId): string {
     const fi = inspected?.formatInfo;
     if (!fi || inspected?.isPlaylist) return defaultProfile;
     if (inspected?.audioOnly && defaultProfile.startsWith("video_")) return "music_mp3";
     if (defaultProfile.startsWith("music_")) return fi.hasAudio ? defaultProfile : `v${fi.heights[0] ?? 720}`;
-    if (fi.heights.length > 0) {
-      const cap = defaultProfile === "video_720p60" ? 720 : 1080;
-      const best = fi.heights.find((h) => h <= cap) ?? fi.heights[fi.heights.length - 1];
-      return `v${best}`;
-    }
-    return defaultProfile;
+    return "video_1080p60";
   }
 
   /** Busca imágenes (y otros archivos) en un enlace: directo → X (FxTwitter) → gallery-dl → tipo de contenido. */

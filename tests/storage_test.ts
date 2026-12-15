@@ -1,16 +1,16 @@
-import { assertEquals } from "jsr:@std/assert@1";
+import assert from "node:assert/strict";
 import { categoryForExtension, categoryForProfile, studioDirectoryForExtension } from "../src/storage.ts";
 
 Deno.test("Veyra clasifica las descargas por tipo de medio", () => {
-  assertEquals(categoryForProfile("music_mp3"), "Audio");
-  assertEquals(categoryForProfile("video_1080p60"), "Videos");
-  assertEquals(categoryForExtension("cover.webp"), "Imagenes");
-  assertEquals(categoryForExtension("track.flac"), "Audio");
-  assertEquals(categoryForExtension("clip.mkv"), "Videos");
+  assert.equal(categoryForProfile("music_mp3"), "Audio");
+  assert.equal(categoryForProfile("video_1080p60"), "Videos");
+  assert.equal(categoryForExtension("cover.webp"), "Imagenes");
+  assert.equal(categoryForExtension("track.flac"), "Audio");
+  assert.equal(categoryForExtension("clip.mkv"), "Videos");
 });
 
 Deno.test("Veyra coloca las salidas de edición bajo Estudio por categoría", () => {
-  assertEquals(studioDirectoryForExtension("track.mp3"), "Estudio/Audio");
-  assertEquals(studioDirectoryForExtension("clip.mp4"), "Estudio/Videos");
-  assertEquals(studioDirectoryForExtension("cover.png"), "Estudio/Imagenes");
+  assert.equal(studioDirectoryForExtension("track.mp3"), "Estudio/Audio");
+  assert.equal(studioDirectoryForExtension("clip.mp4"), "Estudio/Videos");
+  assert.equal(studioDirectoryForExtension("cover.png"), "Estudio/Imagenes");
 });

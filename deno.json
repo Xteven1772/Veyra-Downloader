@@ -1,13 +1,13 @@
 {
   "name": "veyra-studio",
-  "version": "4.4.0",
+  "version": "4.9.3",
   "exports": "./src/server.ts",
   "tasks": {
     "start": "deno run --no-prompt --env-file=.env --allow-net --allow-run --allow-read --allow-write --allow-env src/server.ts",
     "dev": "deno run --no-prompt --env-file=.env --watch --allow-net --allow-run --allow-read --allow-write --allow-env src/server.ts",
     "compile": "deno compile --allow-net --allow-run --allow-read --allow-write --allow-env --include public --output veyra-studio.exe src/server.ts",
     "test": "deno test --no-prompt --allow-read --allow-write --allow-run --allow-net --allow-env",
-    "check": "deno check src/server.ts",
+    "check": "deno check src/server.ts src/automation.ts src/config.ts src/extras.ts src/giphyCategories.ts src/libraryIndex.ts src/metadata.ts src/queue.ts src/security.ts src/storage.ts src/studio.ts src/telegram.ts src/types.ts src/videoCompression.ts src/ytdlp.ts src/zip.ts tests/automation_test.ts tests/extras_test.ts tests/giphy_categories_test.ts tests/library_index_test.ts tests/security_test.ts tests/storage_test.ts tests/studio_batch_test.ts tests/video_compression_test.ts tests/workflow_test.ts tests/ytdlp_test.ts tests/zip_test.ts",
     "tauri:dev": "cd src-tauri && cargo tauri dev"
   },
   "compilerOptions": {

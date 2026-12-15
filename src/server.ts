@@ -1,6 +1,7 @@
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import {
   DATA_DIR,
+  SECRETS_PATH,
   PROJECT_ROOT,
   ensureSafeDownloadDirectory,
   loadSettings,
@@ -20,11 +21,12 @@ import {
 import { streamZipArchive, type ZipFileInput } from "./zip.ts";
 import { AutomationManager, type AutomationCreateInput } from "./automation.ts";
 import { attachAudioCover, writeMediaMetadata, type MediaTags } from "./metadata.ts";
-import type { AppSettings, DownloadOptions, MediaFileInfo, VideoCompressionOptions } from "./types.ts";
+import type { AppSettings, DownloadOptions, InspectResult, MediaFileInfo, VideoCompressionOptions } from "./types.ts";
 import { isStudioOperation, processMediaFile, validateStudioWorkflow, type StudioOperation } from "./studio.ts";
 import { readLibraryIndex, removeLibraryAnnotation, updateLibraryAnnotations } from "./libraryIndex.ts";
 import { validateLocalRequestHeaders } from "./security.ts";
 import { resolveGiphyCategoryQuery } from "./giphyCategories.ts";
+import { classifyExt, extFromUrl, findGalleryDl, isImageHeavySite, isInstagramPostUrl, isTikTokPhotoUrl, isTikTokProfileUrl, isTikTokUrl, mediaFromContentType, probeContentType, resolveWithGalleryDl, resolveXMedia } from "./extras.ts";
 
 const PUBLIC_DIR = resolve(Deno.env.get("VEYRA_PUBLIC_DIR")?.trim() || join(PROJECT_ROOT, "public"));
 
@@ -42,11 +44,33 @@ const MIME_TYPES: Record<string, string> = {
   ".mov": "video/quicktime",
   ".m4v": "video/mp4",
   ".avi": "video/x-msvideo",
+  ".wmv": "video/x-ms-wmv",
+  ".flv": "video/x-flv",
+  ".ts": "video/mp2t",
+  ".mts": "video/mp2t",
+  ".m2ts": "video/mp2t",
+  ".mpg": "video/mpeg",
+  ".mpeg": "video/mpeg",
+  ".3gp": "video/3gpp",
+  ".ogv": "video/ogg",
+  ".mpe": "video/mpeg",
+  ".mpv": "video/mpeg",
+  ".m2v": "video/mpeg",
+  ".3g2": "video/3gpp2",
+  ".vob": "video/dvd",
+  ".asf": "video/x-ms-asf",
+  ".mxf": "application/mxf",
+  ".f4v": "video/x-f4v",
+  ".divx": "video/divx",
   ".bmp": "image/bmp",
   ".gif": "image/gif",
   ".tif": "image/tiff",
   ".tiff": "image/tiff",
   ".heic": "image/heic",
+  ".heif": "image/heif",
+  ".avif": "image/avif",
+  ".jfif": "image/jpeg",
+  ".jxl": "image/jxl",
   ".mp3": "audio/mpeg",
   ".flac": "audio/flac",
   ".m4a": "audio/mp4",
@@ -54,15 +78,31 @@ const MIME_TYPES: Record<string, string> = {
   ".opus": "audio/opus",
   ".ogg": "audio/ogg",
   ".wav": "audio/wav",
+  ".aiff": "audio/aiff",
+  ".ape": "audio/ape",
+  ".wv": "audio/wavpack",
+  ".tta": "audio/tta",
+  ".ac3": "audio/ac3",
+  ".eac3": "audio/eac3",
+  ".dts": "audio/vnd.dts",
+  ".caf": "audio/x-caf",
+  ".au": "audio/basic",
+  ".ra": "audio/vnd.rn-realaudio",
+  ".m4b": "audio/mp4",
+  ".oga": "audio/ogg",
+  ".aif": "audio/aiff",
+  ".wma": "audio/x-ms-wma",
+  ".amr": "audio/amr",
   ".mp4": "video/mp4",
   ".webm": "video/webm",
   ".mkv": "video/x-matroska",
 };
 
-const AUDIO_EXTS = new Set([".mp3", ".flac", ".m4a", ".aac", ".opus", ".ogg", ".wav"]);
-const VIDEO_EXTS = new Set([".mp4", ".webm", ".mkv", ".mov", ".m4v", ".avi"]);
-const IMAGE_EXTS = new Set([".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".tif", ".tiff", ".heic"]);
+const AUDIO_EXTS = new Set([".mp3", ".flac", ".m4a", ".m4b", ".aac", ".opus", ".ogg", ".oga", ".wav", ".aiff", ".aif", ".wma", ".amr", ".ape", ".wv", ".tta", ".ac3", ".eac3", ".dts", ".caf", ".au", ".ra"]);
+const VIDEO_EXTS = new Set([".mp4", ".webm", ".mkv", ".mov", ".m4v", ".avi", ".wmv", ".flv", ".ts", ".mts", ".m2ts", ".mpg", ".mpeg", ".mpe", ".mpv", ".m2v", ".3gp", ".3g2", ".ogv", ".vob", ".asf", ".mxf", ".f4v", ".divx"]);
+const IMAGE_EXTS = new Set([".jpg", ".jpeg", ".jfif", ".png", ".webp", ".bmp", ".gif", ".tif", ".tiff", ".heic", ".heif", ".avif", ".jxl"]);
 
+const SERVER_STARTED_AT = Date.now();
 let settings: AppSettings = await loadSettings();
 // Restos de envíos temporales de Telegram que quedaron si el programa se cerró a la mitad.
 await Deno.remove(join(settings.downloadsDir, TELEGRAM_TMP_DIR), { recursive: true }).catch(() => {});
@@ -76,6 +116,17 @@ const automationManager = new AutomationManager(
 );
 await automationManager.init();
 const engineVersions = await getEngineVersions();
+const galleryDlPath = await findGalleryDl();
+let galleryDlVersion = "No instalado (opcional para carruseles)";
+if (galleryDlPath) {
+  try {
+    const versionResult = await new Deno.Command(galleryDlPath, { args: ["--version"], stdout: "piped", stderr: "piped" }).output();
+    const versionBytes = versionResult.stdout.length > 0 ? versionResult.stdout : versionResult.stderr;
+    const versionText = new TextDecoder().decode(versionBytes).trim();
+    if (versionResult.success && versionText) galleryDlVersion = versionText.split(/\r?\n/)[0];
+  } catch { galleryDlVersion = "No disponible"; }
+}
+const runtimeEngineVersions = { ...engineVersions, galleryDl: galleryDlVersion };
 
 function jsonResponse(data: unknown, status = 200, extraHeaders?: HeadersInit): Response {
   return new Response(JSON.stringify(data), {
@@ -309,6 +360,8 @@ async function getDiagnostics() {
     checkCommand("yt-dlp", ["--version"]),
     checkCommand("ffmpeg", ["-version"]),
   ]);
+  const galleryPath = await findGalleryDl();
+  const galleryDl = galleryPath ? await checkCommand(galleryPath, ["--version"]) : { available: false, version: "Opcional · no instalado" };
   let downloadsWritable = false;
   let dataWritable = false;
   const probe = async (dir: string) => {
@@ -322,13 +375,45 @@ async function getDiagnostics() {
   };
   downloadsWritable = await probe(settings.downloadsDir);
   dataWritable = await probe(DATA_DIR);
+  const dataFiles = {
+    secrets: SECRETS_PATH,
+    settings: join(DATA_DIR, "settings.json"),
+    history: join(DATA_DIR, "history.json"),
+    automations: join(DATA_DIR, "automations.json"),
+    libraryIndex: join(DATA_DIR, "library-index.json"),
+  };
+  const [secretsFilePresent, settingsFilePresent, historyFilePresent, automationsFilePresent, libraryIndexPresent] = await Promise.all([
+    Deno.stat(dataFiles.secrets).then((stat) => stat.isFile).catch(() => false),
+    Deno.stat(dataFiles.settings).then((stat) => stat.isFile).catch(() => false),
+    Deno.stat(dataFiles.history).then((stat) => stat.isFile).catch(() => false),
+    Deno.stat(dataFiles.automations).then((stat) => stat.isFile).catch(() => false),
+    Deno.stat(dataFiles.libraryIndex).then((stat) => stat.isFile).catch(() => false),
+  ]);
+  const backups = await Promise.all(Object.entries(dataFiles).map(async ([key, path]) => [key, await Deno.stat(`${path}.bak`).then((stat) => stat.isFile).catch(() => false)] as const));
+  let corruptFileCount = 0;
+  try { for await (const entry of Deno.readDir(DATA_DIR)) if (entry.name.includes(".corrupt-")) corruptFileCount++; } catch { /* directory may not exist yet */ }
   return {
     app: "Veyra",
-    version: "4.4.0",
+    version: "4.9.3",
     runtime: `Deno ${Deno.version.deno}`,
     platform: `${Deno.build.os} / ${Deno.build.arch}`,
-    engines: { ytDlp, ffmpeg, ffprobe },
+    engines: { ytDlp, ffmpeg, ffprobe, galleryDl },
     folders: { downloadsWritable, dataWritable },
+    storage: {
+      settingsFilePresent, historyFilePresent, automationsFilePresent, libraryIndexPresent,
+      secretsFilePresent, backupsEnabled: true,
+      backups: Object.fromEntries(backups),
+      preservedCorruptFiles: corruptFileCount,
+    },
+    credentials: {
+      store: "data/secrets.json",
+      filePresent: secretsFilePresent,
+      encrypted: false,
+      telegramConfigured: Boolean(settings.telegramBotToken && settings.telegramAllowedIds),
+      giphyConfigured: Boolean(settings.giphyApiKey),
+      valuesIncluded: false,
+    },
+    localOnly: true,
     checkedAt: Date.now(),
   };
 }
@@ -666,7 +751,7 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
   const method = req.method;
 
   if (path === "/api/health" && method === "GET") {
-    return jsonResponse({ ok: true, appName: "Veyra", version: "4.4.0", mode: "local" });
+    return jsonResponse({ ok: true, appName: "Veyra", version: "4.9.3", mode: "local", localOnly: true, serverPid: Deno.pid, projectRoot: PROJECT_ROOT, uptimeSeconds: Math.floor((Date.now() - SERVER_STARTED_AT) / 1000) });
   }
 
   if (path === "/api/auth/status" && method === "GET") {
@@ -706,10 +791,10 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
   if (path === "/api/info" && method === "GET") {
     return jsonResponse({
       appName: "Veyra",
-      version: "4.4.0",
+      version: "4.9.3",
       mode: "local",
       localUrl: `http://127.0.0.1:${settings.port}`,
-      engines: engineVersions,
+      engines: runtimeEngineVersions,
       profiles: PROFILES,
       telegram: telegramBot.getStatus(),
       settings: sanitizeSettingsForClient(settings),
@@ -721,10 +806,124 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
     if (!body.url || !isValidHttpUrl(body.url)) {
       return jsonResponse({ error: "Introduce una URL válida (http:// o https://)." }, 400);
     }
+    const url = body.url.trim();
+    let galleryAttempted = false;
+    const galleryFallback = async (reason?: unknown): Promise<InspectResult> => {
+      galleryAttempted = true;
+      const resolved = await resolveWithGalleryDl(url, settings, 100);
+      if (!resolved.media?.items.length) {
+        const original = reason instanceof Error ? reason.message : String(reason ?? "El extractor de vídeo no encontró medios.");
+        throw new Error(`${original}${resolved.error ? ` · gallery-dl: ${resolved.error}` : ""}`);
+      }
+      const host = new URL(url).hostname.replace(/^www\./i, "");
+      const entries = resolved.media.items.map((item, index) => ({
+        index: index + 1,
+        id: String(index + 1),
+        title: `${item.kind === "video" ? "Vídeo" : item.kind === "audio" ? "Audio" : "Imagen"} ${index + 1}.${item.ext}`,
+        url: item.url,
+        mediaKind: item.kind,
+        extension: item.ext,
+      }));
+      return {
+        url,
+        isPlaylist: entries.length > 1,
+        title: `Publicación / carrusel de ${host}`,
+        uploader: host,
+        extractor: "gallery-dl",
+        thumbnail: undefined,
+        isMusic: false,
+        entries,
+        entryCount: entries.length,
+        downloadEngine: "gallery-dl",
+      };
+    };
     try {
-      const result = await inspectUrl(body.url, settings);
+      // Direct media URLs (CDN/file links) bypass platform extractors and enter the
+      // same cancellable queue. Probe only URLs with a known media extension so normal
+      // webpage inspection does not pay an unnecessary network round trip.
+      const directExt = extFromUrl(url);
+      if (directExt && classifyExt(directExt) !== "other") {
+        const probed = await probeContentType(url, 6500);
+        const media = probed ? mediaFromContentType(probed.type, url) : null;
+        if (media) {
+          return jsonResponse({
+            url,
+            isPlaylist: false,
+            title: `Archivo ${media.kind} directo`,
+            uploader: new URL(url).hostname,
+            extractor: "Enlace directo",
+            isMusic: media.kind === "audio",
+            entries: [{ index: 1, id: "direct-1", title: `Archivo.${media.ext}`, url, mediaKind: media.kind, extension: media.ext }],
+            entryCount: 1,
+            downloadEngine: "direct-media",
+          } satisfies InspectResult);
+        }
+      }
+
+      // X posts: FxTwitter exposes the media assets directly, including photos and MP4-backed GIFs.
+      // Those items enter the same shared queue, using a bounded streaming downloader.
+      const xMedia = await resolveXMedia(url);
+      if (xMedia?.items.length) {
+        const host = new URL(url).hostname.replace(/^www\./i, "");
+        const entries = xMedia.items.map((item, index) => ({
+          index: index + 1,
+          id: String(index + 1),
+          title: `${item.gif ? "GIF" : item.kind === "video" ? "Vídeo" : item.kind === "audio" ? "Audio" : "Imagen"} ${index + 1}.${item.ext}`,
+          url: item.url,
+          mediaKind: item.kind,
+          extension: item.ext,
+        }));
+        return jsonResponse({
+          url,
+          isPlaylist: entries.length > 1,
+          title: `Publicación de ${host}`,
+          uploader: host,
+          extractor: "FxTwitter",
+          isMusic: false,
+          entries,
+          entryCount: entries.length,
+          downloadEngine: "direct-media",
+        } satisfies InspectResult);
+      }
+
+      // TikTok Photo and profile URLs can contain image slideshows or mixed post types.
+      // gallery-dl is the complementary extractor for those publications.
+      if (isTikTokPhotoUrl(url) || isTikTokProfileUrl(url)) {
+        try { return jsonResponse(await galleryFallback()); }
+        catch { if (isTikTokPhotoUrl(url)) throw new Error("No se pudo resolver la publicación de fotos de TikTok. Comprueba gallery-dl y las cookies configuradas."); }
+      }
+
+      // Instagram carousel posts are better handled as a whole publication so photo/video
+      // slides are not reduced to placeholder entries by the video-only extractor.
+      if (isInstagramPostUrl(url)) {
+        try { return jsonResponse(await galleryFallback()); }
+        catch { /* fall through to yt-dlp when gallery-dl is not installed or cannot resolve it */ }
+      }
+
+      const result = await inspectUrl(url, settings);
+
+      // TikTok slideshow URLs can expose only their soundtrack to yt-dlp. Try the gallery
+      // extractor for the slide assets; preserve the audio-only result if that fallback fails.
+      if (isTikTokUrl(url) && result.audioOnly) {
+        try { return jsonResponse(await galleryFallback("TikTok expuso la pista de audio del slideshow; intentando recuperar sus imágenes.")); }
+        catch {
+          return jsonResponse({ ...result, compatibilityWarning: "La plataforma solo expuso el audio del slideshow. Para recuperar las diapositivas, instala/actualiza gallery-dl y configura cookies de TikTok si las solicita." });
+        }
+      }
+
+      // If a platform playlist contains no usable child URLs, use gallery-dl rather than
+      // sending repeated parent URLs to yt-dlp as if they were individual media items.
+      if (isImageHeavySite(url) && result.entries.length === 0 && (result.isPlaylist || !result.formatInfo)) {
+        return jsonResponse(await galleryFallback("La publicación no expone elementos descargables al extractor de vídeo."));
+      }
       return jsonResponse(result);
     } catch (err) {
+      if (isImageHeavySite(url) && !galleryAttempted) {
+        try { return jsonResponse(await galleryFallback(err)); }
+        catch (fallbackError) {
+          return jsonResponse({ error: fallbackError instanceof Error ? fallbackError.message : String(fallbackError) }, 422);
+        }
+      }
       return jsonResponse({ error: err instanceof Error ? err.message : String(err) }, 422);
     }
   }
@@ -741,6 +940,10 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
         thumbnail?: string;
         extractor?: string;
         groupLabel?: string;
+        engine?: "yt-dlp" | "gallery-dl" | "direct-media";
+        extension?: string;
+        mediaKind?: "video" | "audio" | "image" | "other";
+        referer?: string;
       }>;
       options?: Partial<DownloadOptions>;
     };
@@ -779,6 +982,10 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
         thumbnail: it.thumbnail,
         extractor: it.extractor,
         groupLabel: it.groupLabel,
+        engine: it.engine === "gallery-dl" ? "gallery-dl" : it.engine === "direct-media" ? "direct-media" : "yt-dlp",
+        extension: it.extension,
+        mediaKind: it.mediaKind,
+        referer: it.referer,
         options: opts,
       })),
     );
@@ -1017,7 +1224,7 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
     const body = await req.json().catch(() => ({})) as { file?: string; operation?: string };
     const allowed: StudioOperation[] = [
       "extract_mp3", "to_flac", "to_m4a", "to_opus", "normalize_mp3",
-      "to_mp4", "compress_mp4", "thumbnail", "to_jpg", "to_png", "to_webp",
+      "to_mp4", "compress_mp4", "video_to_gif", "gif_to_mp4", "to_webm", "thumbnail", "to_jpg", "to_png", "to_webp",
     ];
     if (!body.file || !body.operation || !allowed.includes(body.operation as StudioOperation)) {
       return jsonResponse({ error: "Selecciona un archivo y una operación válida." }, 400);
@@ -1171,13 +1378,12 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
       clearGiphyApiKey?: boolean;
     };
     const allowedBrowsers = new Set(["none", "chrome", "edge", "firefox", "brave", "opera", "vivaldi", "file"]);
-    const allowedResolutions = new Set(["1080p60", "720p60", "480p", "best"]);
     const cookiesBrowser = allowedBrowsers.has(String(body.cookiesBrowser))
       ? body.cookiesBrowser!
       : settings.cookiesBrowser;
-    const defaultResolutionCap = allowedResolutions.has(String(body.defaultResolutionCap))
-      ? body.defaultResolutionCap!
-      : settings.defaultResolutionCap;
+    // The video quality selector was removed: retain the legacy field for old clients,
+    // but normalize every saved preference to automatic best-available selection.
+    const defaultResolutionCap = "best" as const;
     const requestedTelegramProfile = String(body.telegramDefaultProfile ?? "");
     const telegramDefaultProfile = PROFILES.find((profile) => profile.id === requestedTelegramProfile)?.id
       ?? settings.telegramDefaultProfile;

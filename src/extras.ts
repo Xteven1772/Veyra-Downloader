@@ -25,9 +25,9 @@ export interface ResolvedMedia {
 
 /** Imágenes que Telegram acepta como foto. */
 export const PHOTO_EXTS = new Set(["jpg", "jpeg", "png", "webp"]);
-const IMAGE_EXTS = new Set(["jpg", "jpeg", "png", "webp", "gif", "bmp", "avif", "heic", "heif", "tif", "tiff", "svg"]);
-const VIDEO_EXTS = new Set(["mp4", "webm", "mov", "mkv", "m4v"]);
-const AUDIO_EXTS = new Set(["mp3", "m4a", "aac", "ogg", "opus", "wav", "flac"]);
+const IMAGE_EXTS = new Set(["jpg", "jpeg", "jfif", "png", "webp", "gif", "bmp", "avif", "heic", "heif", "tif", "tiff", "svg", "jxl"]);
+const VIDEO_EXTS = new Set(["mp4", "webm", "mov", "mkv", "m4v", "avi", "wmv", "flv", "ts", "mts", "m2ts", "mpg", "mpeg", "mpe", "mpv", "m2v", "3gp", "3g2", "ogv", "vob", "asf", "mxf", "f4v", "divx"]);
+const AUDIO_EXTS = new Set(["mp3", "m4a", "m4b", "aac", "ogg", "oga", "opus", "wav", "flac", "aiff", "aif", "wma", "amr", "ape", "wv", "tta", "ac3", "eac3", "dts", "caf", "au", "ra"]);
 
 export function classifyExt(ext: string): MediaKind {
   const e = ext.toLowerCase();
@@ -68,8 +68,20 @@ export function parseXStatus(url: string): { id: string } | null {
   return m ? { id: m[1] } : null;
 }
 
+export function isTikTokUrl(url: string): boolean {
+  return /(^|\.)tiktok\.com$/.test(hostOf(url));
+}
+
 export function isTikTokPhotoUrl(url: string): boolean {
-  return /(^|\.)tiktok\.com$/.test(hostOf(url)) && /\/photo\//.test(url);
+  return isTikTokUrl(url) && /\/photo\//.test(url);
+}
+
+export function isTikTokProfileUrl(url: string): boolean {
+  return isTikTokUrl(url) && /\/@[a-z0-9._]+(?:\/)?(?:[?#].*)?$/i.test(url);
+}
+
+export function isInstagramPostUrl(url: string): boolean {
+  return /(^|\.)instagram\.com$/.test(hostOf(url)) && /\/(p|tv|reel|reels)\//.test(url);
 }
 
 /** Sitios donde suele haber publicaciones de solo imágenes que yt-dlp no descarga. */
@@ -120,6 +132,12 @@ export function mediaFromContentType(type: string, url: string): MediaItem | nul
   if (type.startsWith("image/")) return { url, kind: "image", ext: ext || "jpg" };
   if (type.startsWith("video/")) return { url, kind: "video", ext: ext || "mp4" };
   if (type.startsWith("audio/")) return { url, kind: "audio", ext: ext || "mp3" };
+  // CDNs often serve legitimate media as application/octet-stream. Trust a known
+  // media extension only for generic binary responses, never for HTML/text pages.
+  if (["application/octet-stream", "binary/octet-stream", "application/mp4"].includes(type)) {
+    const kind = classifyExt(ext);
+    if (kind !== "other") return { url, kind, ext };
+  }
   return null;
 }
 
@@ -211,7 +229,11 @@ export function parseFxTwitter(json: unknown, pageUrl: string): ResolvedMedia | 
   }
   for (const v of (media.videos ?? []) as Array<{ url?: string; type?: string }>) {
     if (!v?.url) continue;
-    items.push({ url: v.url, kind: "video", ext: extFromUrl(v.url) || "mp4", gif: v.type === "gif" });
+    const ext = extFromUrl(v.url);
+    // Do not save streaming manifests (.m3u8/.mpd) under a fake .mp4 extension.
+    // Leave those links to yt-dlp, which can select and merge their streams.
+    if (["m3u8", "mpd"].includes(ext)) continue;
+    items.push({ url: v.url, kind: "video", ext: ext || "mp4", gif: v.type === "gif" });
   }
   return items.length > 0 ? { source: "fxtwitter", items, referer: pageUrl } : null;
 }
@@ -240,29 +262,50 @@ export function resetGalleryDlCache(): void {
   galleryCmd = undefined;
 }
 
-/** Interpreta la salida de `gallery-dl -j`: una lista de [tipo, ...]; el tipo 3 es un archivo. */
+/** Interpreta la salida de `gallery-dl -j` (JSON array) o JSON Lines.
+ * gallery-dl emite mensajes [3, URL, metadata] para cada archivo; los
+ * mensajes [2, metadata] solo establecen metadatos del post y se ignoran.
+ */
 export function parseGalleryDlJson(stdout: string): MediaItem[] {
-  let data: unknown;
+  const trimmed = stdout.trim();
+  if (!trimmed) return [];
+  const records: unknown[] = [];
   try {
-    data = JSON.parse(stdout);
+    const parsed: unknown = JSON.parse(trimmed);
+    if (Array.isArray(parsed)) {
+      // A one-line JSONL stream is itself one [message, ...] tuple. A normal
+      // JSON dump is an array containing several message tuples.
+      if (typeof parsed[0] === "number") records.push(parsed);
+      else records.push(...parsed);
+    } else records.push(parsed);
   } catch {
-    return [];
+    // Algunas instalaciones habilitan output.jsonl en su configuración global.
+    // En ese modo cada mensaje del protocolo es un objeto/array JSON por línea.
+    for (const line of trimmed.split(/\r?\n/).map((part) => part.trim()).filter(Boolean)) {
+      try { records.push(JSON.parse(line) as unknown); } catch { /* ignorar líneas de log ajenas al protocolo */ }
+    }
   }
-  if (!Array.isArray(data)) return [];
+
   const items: MediaItem[] = [];
   const seen = new Set<string>();
-  for (const entry of data) {
-    if (!Array.isArray(entry) || entry[0] !== 3 || typeof entry[1] !== "string") continue;
-    const url = entry[1];
-    if (!/^https?:\/\//i.test(url) || seen.has(url)) continue; // "ytdl:…" son videos que maneja yt-dlp
-    seen.add(url);
-    const meta = (entry[2] ?? {}) as Record<string, unknown>;
-    const ext = String(meta.extension ?? extFromUrl(url) ?? "").toLowerCase();
-    items.push({ url, kind: classifyExt(ext), ext: ext || "bin", gif: ext === "gif" });
-  }
+  const visit = (entry: unknown): void => {
+    if (!Array.isArray(entry)) return;
+    if (entry[0] === 3 && typeof entry[1] === "string") {
+      const url = entry[1];
+      if (!/^https?:\/\//i.test(url) || seen.has(url)) return; // ytdl:… se entrega a yt-dlp
+      const meta = (entry[2] && typeof entry[2] === "object" ? entry[2] : {}) as Record<string, unknown>;
+      const ext = String(meta.extension ?? extFromUrl(url) ?? "").toLowerCase().replace(/^\./, "");
+      if (!ext) return;
+      seen.add(url);
+      items.push({ url, kind: classifyExt(ext), ext, gif: ext === "gif" });
+      return;
+    }
+    // JSON array de mensajes o líneas JSONL que contienen un mensaje.
+    for (const child of entry) if (Array.isArray(child)) visit(child);
+  };
+  for (const record of records) visit(record);
   return items;
 }
-
 export interface GalleryDlResult {
   media: ResolvedMedia | null;
   /** Primera línea útil del error de gallery-dl, para mostrarla si no se encontró nada. */
@@ -277,7 +320,7 @@ export async function resolveWithGalleryDl(url: string, settings: AppSettings, m
       args: ["-j", "--range", `1-${maxItems}`, ...buildCookieArgs(settings), url],
       stdout: "piped",
       stderr: "piped",
-      signal: AbortSignal.timeout(90_000),
+      signal: AbortSignal.timeout(45_000),
     }).output();
     const items = parseGalleryDlJson(new TextDecoder().decode(out.stdout));
     if (items.length > 0) return { media: { source: "gallery-dl", items, referer: url } };

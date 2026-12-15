@@ -1,4 +1,4 @@
-import { basename, extname, join } from "node:path";
+import { basename, extname, join, relative } from "node:path";
 import { HISTORY_PATH, ensureSafeDownloadDirectory, resolveSafeExistingDownloadPath } from "./config.ts";
 import {
   buildYtDlpArgs,
@@ -10,6 +10,8 @@ import {
 } from "./ytdlp.ts";
 import type { AppSettings, DownloadOptions, QueueJob, VideoCompressionOptions } from "./types.ts";
 import { createStudioOperationPlan, type StudioOperation } from "./studio.ts";
+import { extFromUrl, findGalleryDl, hostOf } from "./extras.ts";
+import { categoryForExtension } from "./storage.ts";
 import { buildCompressionPassArgs, buildCompressionPlan, buildCrfCompressionArgs, normalizeCompressionOptions, parseFfmpegProgressBlock } from "./videoCompression.ts";
 
 export interface CreateCompressionJobInput {
@@ -39,6 +41,10 @@ export interface CreateJobInput {
   thumbnail?: string;
   extractor?: string;
   groupLabel?: string;
+  engine?: "yt-dlp" | "gallery-dl" | "direct-media";
+  extension?: string;
+  mediaKind?: "video" | "audio" | "image" | "other";
+  referer?: string;
   options: DownloadOptions;
 }
 
@@ -62,35 +68,78 @@ function isJobCancelled(job: QueueJob): boolean {
   return job.status === "cancelled";
 }
 
+async function collectRelativeFiles(root: string, directory: string): Promise<string[]> {
+  const files: string[] = [];
+  const visit = async (current: string): Promise<void> => {
+    for await (const entry of Deno.readDir(current)) {
+      const fullPath = join(current, entry.name);
+      if (entry.isDirectory) await visit(fullPath);
+      else if (entry.isFile && !entry.name.endsWith(".part") && !entry.name.endsWith(".tmp")) {
+        files.push(relative(root, fullPath).replaceAll("\\", "/"));
+      }
+    }
+  };
+  await visit(directory);
+  return files.sort((a, b) => a.localeCompare(b));
+}
+
 export class DownloadQueue {
   private jobs: QueueJob[] = [];
   private active = new Map<string, ActiveProcess>();
+  private activeFetches = new Map<string, AbortController>();
   /** Jobs doing preflight work (FFprobe) also reserve a concurrency slot. */
   private starting = new Set<string>();
   private paused = false;
   private listeners = new Set<(event: QueueEvent) => void>();
   private getSettings: () => AppSettings;
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
+  private saveChain: Promise<void> = Promise.resolve();
 
   constructor(getSettings: () => AppSettings) {
     this.getSettings = getSettings;
   }
 
   async init(): Promise<void> {
+    let raw: string;
     try {
-      const raw = await Deno.readTextFile(HISTORY_PATH);
-      const parsed = JSON.parse(raw) as QueueJob[];
-      if (Array.isArray(parsed)) {
-        // Recover interrupted jobs as cancelled/queued safely
-        this.jobs = parsed.slice(0, 200).map((j) =>
-          j.status === "downloading" || j.status === "processing" || j.status === "analyzing"
-            ? { ...j, status: "cancelled", phase: "Interrumpida al reiniciar" }
-            : j
-        );
-      }
-    } catch {
-      this.jobs = [];
+      raw = await Deno.readTextFile(HISTORY_PATH);
+    } catch (error) {
+      if (error instanceof Deno.errors.NotFound) { this.jobs = []; return; }
+      throw new Error(`No se pudo leer el historial de descargas. No se modificó el archivo original: ${error instanceof Error ? error.message : String(error)}`);
     }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (error) {
+      const backupPath = `${HISTORY_PATH}.bak`;
+      try {
+        const backup = JSON.parse(await Deno.readTextFile(backupPath)) as unknown;
+        if (!Array.isArray(backup)) throw new Error("El respaldo del historial no contiene una lista válida.");
+        await Deno.rename(HISTORY_PATH, `${HISTORY_PATH}.corrupt-${Date.now()}`).catch(() => {});
+        await Deno.copyFile(backupPath, HISTORY_PATH);
+        parsed = backup;
+        console.warn("Veyra: se recuperó el historial desde history.json.bak.");
+      } catch (backupError) {
+        const corruptPath = `${HISTORY_PATH}.corrupt-${Date.now()}`;
+        await Deno.rename(HISTORY_PATH, corruptPath).catch(() => {});
+        this.jobs = [];
+        console.error(`Veyra: el historial estaba dañado y no había respaldo válido. Se conservó como ${corruptPath}. No se sobrescribirá hasta una nueva modificación de la cola. ${backupError instanceof Error ? backupError.message : String(backupError)}`);
+        return;
+      }
+    }
+    if (!Array.isArray(parsed)) throw new Error("El historial de descargas tiene un formato inesperado; se conservó sin modificar.");
+    // Los trabajos interrumpidos se recuperan como cancelados, nunca como activos.
+    let interrupted = false;
+    this.jobs = parsed.slice(0, 200).filter((j): j is QueueJob => Boolean(j && typeof j === "object" && typeof j.id === "string" && typeof j.status === "string" && typeof j.title === "string")).map((j) => {
+      if (j.status === "downloading" || j.status === "processing" || j.status === "analyzing") {
+        interrupted = true;
+        return { ...j, status: "cancelled", phase: "Interrumpida al reiniciar" };
+      }
+      return j;
+    });
+    // Persistir la recuperación para que el historial no repita la misma
+    // transición cada vez que Veyra vuelva a abrirse.
+    if (interrupted) this.scheduleSave();
   }
 
   subscribe(fn: (event: QueueEvent) => void): () => void {
@@ -110,7 +159,11 @@ export class DownloadQueue {
   enqueue(items: CreateJobInput[]): QueueJob[] {
     const created: QueueJob[] = items.map((item) => ({
       id: crypto.randomUUID(),
-      taskType: "download" as const,
+      taskType: (item.engine === "gallery-dl" ? "gallery_download" : item.engine === "direct-media" ? "direct_media_download" : "download") as const,
+      downloadEngine: item.engine ?? "yt-dlp",
+      extension: item.extension,
+      mediaKind: item.mediaKind,
+      referer: item.referer,
       url: item.url.trim(),
       title: item.title.trim() || item.url.trim(),
       thumbnail: item.thumbnail,
@@ -273,6 +326,11 @@ export class DownloadQueue {
       await killProcessTree(proc.pid, proc.child);
       this.active.delete(id);
     }
+    const fetchController = this.activeFetches.get(id);
+    if (fetchController) {
+      fetchController.abort(new DOMException("Cancelado por el usuario", "AbortError"));
+      this.activeFetches.delete(id);
+    }
 
     if (job.status === "queued" || job.status === "analyzing" || job.status === "downloading" || job.status === "processing") {
       job.status = "cancelled";
@@ -355,7 +413,7 @@ export class DownloadQueue {
       const queuedJobs = this.jobs.filter((j) => j.status === "queued");
       const next = queuedJobs[queuedJobs.length - 1];
       if (!next) break;
-      if (next.taskType === "video_compression" || next.taskType === "studio_operation" || next.taskType === "workflow") this.starting.add(next.id);
+      if (next.taskType === "gallery_download" || next.taskType === "direct_media_download" || next.taskType === "video_compression" || next.taskType === "studio_operation" || next.taskType === "workflow") this.starting.add(next.id);
       void this.runJob(next);
     }
   }
@@ -364,6 +422,14 @@ export class DownloadQueue {
     const settings = this.getSettings();
     if (job.taskType === "video_compression") {
       await this.runCompressionJob(job, settings);
+      return;
+    }
+    if (job.taskType === "gallery_download") {
+      await this.runGalleryDownloadJob(job, settings);
+      return;
+    }
+    if (job.taskType === "direct_media_download") {
+      await this.runDirectMediaJob(job, settings);
       return;
     }
     if (job.taskType === "studio_operation") {
@@ -477,6 +543,210 @@ export class DownloadQueue {
     this.pump();
   }
 
+  /** Downloads a resolved public media URL (used for X/FxTwitter posts) without a separate extractor. */
+  private async runDirectMediaJob(job: QueueJob, settings: AppSettings): Promise<void> {
+    let outputPath = "";
+    const controller = new AbortController();
+    this.activeFetches.set(job.id, controller);
+    try {
+      const fromUrl = extFromUrl(job.url);
+      const extension = (job.extension || fromUrl || (job.mediaKind === "image" ? "jpg" : job.mediaKind === "audio" ? "mp3" : "mp4"))
+        .toLowerCase().replace(/^\./, "").replace(/[^a-z0-9]/g, "").slice(0, 8) || "bin";
+      const category = categoryForExtension(`media.${extension}`);
+      const sourceHost = hostOf(job.referer || job.url);
+      const sourceName = /(^|\.)tiktok\.com$/.test(sourceHost) ? "TikTok"
+        : /(^|\.)instagram\.com$/.test(sourceHost) ? "Instagram"
+        : /(^|\.)(x|twitter)\.com$/.test(sourceHost) ? "X" : "Directas";
+      const relativeDirectory = `Publicaciones/${sourceName}/${category}`;
+      const outputDirectory = await ensureSafeDownloadDirectory(settings.downloadsDir, relativeDirectory);
+      const stem = (job.title || "publicacion")
+        .replace(/\.[a-z0-9]{1,8}$/i, "")
+        .replace(/[<>:"/\\|?*\x00-\x1f]+/g, "_")
+        .replace(/\s+/g, " ").trim().slice(0, 78) || "publicacion";
+      const outputName = `${stem} ${new Date().toISOString().replace(/[:.]/g, "-")} ${job.id.slice(0, 8)}.${extension}`;
+      outputPath = join(outputDirectory, outputName);
+
+      job.status = "downloading";
+      job.phase = "Descargando medio resuelto de la publicación…";
+      job.startedAt = Date.now();
+      job.progress = 0;
+      // Keep the reserved slot in `starting` until the streamed fetch finishes.
+      this.broadcast({ type: "job_update", job: { ...job } });
+
+      const headers: Record<string, string> = { "user-agent": "Mozilla/5.0 Veyra/4.9.3" };
+      if (job.referer) headers.referer = job.referer;
+      const response = await fetch(job.url, { headers, redirect: "follow", signal: controller.signal });
+      if (!response.ok || !response.body) throw new Error(`El servidor de medios respondió HTTP ${response.status}.`);
+      const total = Number(response.headers.get("content-length") ?? "") || 0;
+      const file = await Deno.open(outputPath, { write: true, createNew: true });
+      let received = 0;
+      let lastUpdate = 0;
+      try {
+        const reader = response.body.getReader();
+        try {
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            if (controller.signal.aborted || isJobCancelled(job)) throw new DOMException("Descarga cancelada", "AbortError");
+            let offset = 0;
+            while (offset < value.length) offset += await file.write(value.subarray(offset));
+            received += value.length;
+            if (total > 0) job.progress = Math.min(99, received / total * 100);
+            const now = Date.now();
+            if (now - lastUpdate > 250) {
+              lastUpdate = now;
+              job.totalSize = formatQueueBytes(received);
+              job.phase = total > 0 ? `Descargando medio · ${formatQueueBytes(received)} de ${formatQueueBytes(total)}` : `Descargando medio · ${formatQueueBytes(received)}`;
+              this.broadcast({ type: "job_update", job: { ...job } });
+            }
+          }
+        } finally {
+          reader.releaseLock();
+        }
+        await file.sync();
+      } finally {
+        file.close();
+      }
+      if (controller.signal.aborted || isJobCancelled(job)) throw new DOMException("Descarga cancelada", "AbortError");
+      const stat = await Deno.stat(outputPath);
+      if (!stat.isFile || stat.size <= 0) throw new Error("La publicación no generó un archivo válido.");
+      const output = `${relative(settings.downloadsDir, outputPath).replaceAll("\\", "/")}`;
+      job.outputFiles = [output];
+      job.outputFile = output;
+      job.totalSize = formatQueueBytes(stat.size);
+      job.status = "completed";
+      job.progress = 100;
+      job.speed = "—";
+      job.eta = "00:00";
+      job.phase = "Medio descargado y listo en Biblioteca";
+      job.finishedAt = Date.now();
+      this.emitLog(job.id, `✓ Medio guardado en ${output}.`, "success");
+    } catch (error) {
+      if (outputPath) await Deno.remove(outputPath).catch(() => {});
+      if (job.status !== "cancelled") {
+        job.status = "failed";
+        job.phase = "Error descargando medio directo";
+        job.error = error instanceof Error ? error.message : String(error);
+        job.speed = "—";
+        job.eta = "—";
+        job.finishedAt = Date.now();
+        this.emitLog(job.id, `✗ ${job.error}`, "error");
+      }
+    } finally {
+      this.activeFetches.delete(job.id);
+      this.starting.delete(job.id);
+      this.scheduleSave();
+      this.broadcast({ type: "job_update", job: { ...job } });
+      this.pump();
+    }
+  }
+
+  /** Downloads image/mixed-media posts with gallery-dl when yt-dlp has no image extractor. */
+  private async runGalleryDownloadJob(job: QueueJob, settings: AppSettings): Promise<void> {
+    let outputDirectory = "";
+    try {
+      const commandPath = await findGalleryDl();
+      if (!commandPath) throw new Error("gallery-dl no está instalado. Es necesario para publicaciones de solo imágenes y algunos carruseles.");
+      const safeTitle = (job.title || "publicacion").replace(/[<>:"/\\|?*\x00-\x1f]+/g, "_").trim().slice(0, 60) || "publicacion";
+      const folderName = `${safeTitle}-${new Date().toISOString().replace(/[:.]/g, "-")}-${job.id.slice(0, 8)}`;
+      const sourceHost = hostOf(job.url);
+      const sourceName = /(^|\.)tiktok\.com$/.test(sourceHost) ? "TikTok"
+        : /(^|\.)instagram\.com$/.test(sourceHost) ? "Instagram"
+        : /(^|\.)(x|twitter)\.com$/.test(sourceHost) ? "X" : "Galerias";
+      const relativeDirectory = `Publicaciones/${sourceName}/${folderName}`;
+      outputDirectory = await ensureSafeDownloadDirectory(settings.downloadsDir, relativeDirectory);
+
+      const args = ["--no-input", "--no-colors", "--windows-filenames", "--retries", "4", "--http-timeout", "30", "--range", "1-500", "-D", outputDirectory];
+      if (settings.cookiesBrowser === "file" && settings.cookiesFilePath) {
+        args.push("--cookies", settings.cookiesFilePath);
+      } else if (settings.cookiesBrowser && settings.cookiesBrowser !== "none") {
+        const profile = settings.cookiesProfile?.trim();
+        args.push("--cookies-from-browser", profile ? `${settings.cookiesBrowser}:${profile}` : settings.cookiesBrowser);
+      }
+      args.push(job.url);
+
+      job.status = "downloading";
+      job.phase = "Descargando publicación completa con gallery-dl…";
+      job.startedAt = Date.now();
+      job.progress = 0;
+      this.broadcast({ type: "job_update", job: { ...job } });
+
+      const child = new Deno.Command(commandPath, { args, stdout: "piped", stderr: "piped" }).spawn();
+      const procState: ActiveProcess = { pid: child.pid, child, cancelled: false };
+      this.active.set(job.id, procState);
+      this.starting.delete(job.id);
+      const stderrLines: string[] = [];
+      const readLines = async (stream: ReadableStream<Uint8Array>, isError: boolean) => {
+        const reader = stream.pipeThrough(new TextDecoderStream()).getReader();
+        let buffer = "";
+        try {
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += value;
+            const lines = buffer.split(/\r?\n/);
+            buffer = lines.pop() ?? "";
+            for (const line of lines.map((part) => part.trim()).filter(Boolean)) {
+              if (isError) stderrLines.push(line);
+              this.emitLog(job.id, line, isError ? "info" : "info");
+              job.phase = line.slice(0, 180);
+            }
+          }
+          if (buffer.trim()) {
+            if (isError) stderrLines.push(buffer.trim());
+            this.emitLog(job.id, buffer.trim(), "info");
+          }
+        } catch { /* stream closes when the job is cancelled */ }
+      };
+      await Promise.all([readLines(child.stdout, false), readLines(child.stderr, true)]);
+      const status = await child.status;
+      if (this.active.get(job.id) === procState) this.active.delete(job.id);
+      if (procState.cancelled || isJobCancelled(job)) return;
+
+      const outputs = await collectRelativeFiles(settings.downloadsDir, outputDirectory);
+      if (!status.success || outputs.length === 0) {
+        const detail = stderrLines.slice(-5).join(" ").slice(0, 900);
+        throw new Error(detail || (outputs.length === 0 ? "gallery-dl terminó sin crear archivos." : "gallery-dl no pudo completar la publicación."));
+      }
+      job.outputFiles = outputs;
+      job.outputFile = outputs[0];
+      let totalBytes = 0;
+      for (const file of outputs) totalBytes += (await Deno.stat(join(settings.downloadsDir, file)).catch(() => ({ size: 0 }))).size;
+      job.totalSize = formatQueueBytes(totalBytes);
+      job.status = "completed";
+      job.progress = 100;
+      job.speed = "—";
+      job.eta = "00:00";
+      job.phase = `Publicación completa · ${outputs.length} archivo(s)`;
+      job.finishedAt = Date.now();
+      this.emitLog(job.id, `✓ gallery-dl guardó ${outputs.length} archivo(s) en ${relativeDirectory}.`, "success");
+    } catch (error) {
+      const proc = this.active.get(job.id);
+      if (proc) {
+        proc.cancelled = true;
+        await killProcessTree(proc.pid, proc.child).catch(() => {});
+        this.active.delete(job.id);
+      }
+      if (job.status !== "cancelled") {
+        job.status = "failed";
+        job.phase = "Error descargando publicación";
+        job.error = error instanceof Error ? error.message : String(error);
+        job.speed = "—";
+        job.eta = "—";
+        job.finishedAt = Date.now();
+        this.emitLog(job.id, `✗ ${job.error}`, "error");
+      }
+    } finally {
+      // A cancelled gallery task is all-or-nothing: remove partial slides/media so
+      // they cannot be mistaken for a completed publication in the Library.
+      if (isJobCancelled(job) && outputDirectory) await Deno.remove(outputDirectory, { recursive: true }).catch(() => {});
+      this.starting.delete(job.id);
+      this.scheduleSave();
+      this.broadcast({ type: "job_update", job: { ...job } });
+      this.pump();
+    }
+  }
+
   private async runStudioJob(job: QueueJob, settings: AppSettings): Promise<void> {
     let outputPath = "";
     try {
@@ -494,7 +764,7 @@ export class DownloadQueue {
 
       let duration = 0;
       const ext = extname(plan.inputPath).toLowerCase();
-      const probeSupported = [".mp3", ".flac", ".m4a", ".aac", ".opus", ".ogg", ".wav", ".mp4", ".webm", ".mkv", ".mov", ".m4v", ".avi"].includes(ext);
+      const probeSupported = [".mp3", ".flac", ".m4a", ".aac", ".opus", ".ogg", ".wav", ".mp4", ".webm", ".mkv", ".mov", ".m4v", ".avi", ".gif"].includes(ext);
       if (probeSupported) {
         job.phase = "Analizando duración con FFprobe…";
         this.broadcast({ type: "job_update", job: { ...job } });
@@ -1007,13 +1277,32 @@ export class DownloadQueue {
 
   private scheduleSave(): void {
     if (this.saveTimer !== undefined) return;
-    this.saveTimer = setTimeout(async () => {
+    this.saveTimer = setTimeout(() => {
       this.saveTimer = undefined;
-      try {
-        await Deno.writeTextFile(HISTORY_PATH, JSON.stringify(this.jobs, null, 2));
-      } catch {
-        // Ignore persistence write error
-      }
+      const snapshot = JSON.stringify(this.jobs, null, 2);
+      this.saveChain = this.saveChain.then(async () => {
+        const temporary = `${HISTORY_PATH}.${crypto.randomUUID()}.tmp`;
+        const backup = `${HISTORY_PATH}.bak`;
+        try {
+          await Deno.writeTextFile(temporary, snapshot, { create: true });
+          const existing = await Deno.stat(HISTORY_PATH).catch(() => null);
+          if (existing?.isFile) await Deno.copyFile(HISTORY_PATH, backup);
+          try {
+            await Deno.rename(temporary, HISTORY_PATH);
+          } catch (renameError) {
+            if (!existing?.isFile) throw renameError;
+            await Deno.remove(HISTORY_PATH);
+            try { await Deno.rename(temporary, HISTORY_PATH); }
+            catch (replaceError) { await Deno.copyFile(backup, HISTORY_PATH).catch(() => {}); throw replaceError; }
+          }
+        } catch (error) {
+          console.error("Veyra: no se pudo guardar el historial de descargas; el archivo anterior se conservó cuando fue posible:", error);
+        } finally {
+          await Deno.remove(temporary).catch(() => {});
+        }
+      }).catch((error) => {
+        console.error("Veyra: falló la cola serial de persistencia:", error);
+      });
     }, 500);
   }
 }
@@ -1039,7 +1328,7 @@ function studioOperationLabel(operation: StudioOperation): string {
   const labels: Record<StudioOperation, string> = {
     extract_mp3: "Extraer MP3", to_flac: "Convertir a FLAC", to_m4a: "Convertir a M4A",
     to_opus: "Convertir a OPUS", normalize_mp3: "Normalizar MP3", to_mp4: "Convertir a MP4",
-    compress_mp4: "Comprimir MP4", thumbnail: "Extraer miniatura", to_jpg: "Convertir a JPG",
+    compress_mp4: "Comprimir MP4", video_to_gif: "Crear GIF optimizado", gif_to_mp4: "Convertir GIF a MP4", to_webm: "Convertir a WebM", thumbnail: "Extraer miniatura", to_jpg: "Convertir a JPG",
     to_png: "Convertir a PNG", to_webp: "Convertir a WebP",
   };
   return labels[operation];

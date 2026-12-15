@@ -21,3 +21,15 @@ gallery-dl.exe
 /src-tauri/binaries/*.exe
 
 /logs/
+
+/data/secrets.json
+/data/secrets.json.bak
+/data/settings.json.bak
+/data/*.corrupt-*
+/data/history.json.bak
+/data/automations.json.bak
+/data/library-index.json.bak
+/data/desktop-preferences.json
+/data/window-state.ini/data/desktop-preferences.json.bak
+/data/desktop-preferences.json.corrupt-*
+/data/*.tmp

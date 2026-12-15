@@ -1,6 +1,6 @@
 [package]
 name = "veyra-studio"
-version = "4.5.1"
+version = "4.9.3"
 description = "Veyra — Your media, your universe"
 authors = ["Veyra"]
 license = "MIT"

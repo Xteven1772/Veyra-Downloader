@@ -7,25 +7,18 @@ export const TELEGRAM_TMP_DIR = ".telegram-tmp";
 export const PROJECT_ROOT = resolve(Deno.env.get("VEYRA_PROJECT_ROOT")?.trim() || Deno.cwd());
 export const DATA_DIR = join(PROJECT_ROOT, "data");
 export const SETTINGS_PATH = join(DATA_DIR, "settings.json");
+export const SECRETS_PATH = join(DATA_DIR, "secrets.json");
 export const HISTORY_PATH = join(DATA_DIR, "history.json");
 export const ARCHIVE_PATH = join(DATA_DIR, "archive.txt");
 
 export const PROFILES: ProfileMeta[] = [
   {
     id: "video_1080p60",
-    label: "Video Pro 1080p 60fps",
-    shortLabel: "MP4 1080p60",
+    label: "Vídeo automático · mejor calidad disponible",
+    shortLabel: "Vídeo automático",
     kind: "video",
-    badge: "1080p • 60fps",
-    description: "MP4 universal hasta 1080p a 60fps con audio óptimo, miniatura y capítulos.",
-  },
-  {
-    id: "video_720p60",
-    label: "Video Ligero 720p 60fps",
-    shortLabel: "MP4 720p60",
-    kind: "video",
-    badge: "720p • 60fps",
-    description: "Más rápido y liviano para celular o ahorrar espacio manteniendo 60fps.",
+    badge: "Auto · fuente original",
+    description: "Detecta los formatos ofrecidos por cada plataforma y descarga la mejor combinación disponible, sin límite de resolución ni FPS.",
   },
   {
     id: "music_mp3",
@@ -75,7 +68,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   maxConcurrent: 2,
   downloadRateLimit: "",
   defaultProfile: "video_1080p60",
-  defaultResolutionCap: "1080p60",
+  defaultResolutionCap: "best",
   cookiesBrowser: "none",
   cookiesFilePath: "",
   cookiesProfile: "",
@@ -109,64 +102,163 @@ export async function ensureAppDirs(settings: AppSettings): Promise<void> {
   await Deno.mkdir(settings.downloadsDir, { recursive: true });
 }
 
-async function restrictSettingsFilePermissions(): Promise<void> {
-  // On Windows the ACL is controlled by the user profile; on POSIX restrict secrets to the owner.
-  if (Deno.build.os !== "windows") {
-    await Deno.chmod(SETTINGS_PATH, 0o600).catch(() => {});
+async function restrictLocalFilePermissions(path: string): Promise<void> {
+  // Windows hereda la ACL del directorio privado del usuario; POSIX limita a propietario.
+  if (Deno.build.os !== "windows") await Deno.chmod(path, 0o600).catch(() => {});
+}
+
+async function readJsonWithBackup<T>(path: string): Promise<T | null> {
+  try {
+    const raw = await Deno.readTextFile(path);
+    return JSON.parse(raw) as T;
+  } catch (error) {
+    if (error instanceof Deno.errors.NotFound) return null;
+    if (error instanceof SyntaxError) {
+      const backupPath = `${path}.bak`;
+      try {
+        const backup = JSON.parse(await Deno.readTextFile(backupPath)) as T;
+        // Recuperar desde la copia anterior sin destruir el archivo original corrupto.
+        const corruptPath = `${path}.corrupt-${Date.now()}`;
+        await Deno.rename(path, corruptPath).catch(() => {});
+        await Deno.copyFile(backupPath, path);
+        await restrictLocalFilePermissions(path);
+        console.warn(`Veyra: ${path} estaba dañado; se recuperó la última copia válida. El original se conservó como ${corruptPath}.`);
+        return backup;
+      } catch (backupError) {
+        if (backupError instanceof Deno.errors.NotFound || backupError instanceof SyntaxError) {
+          throw new Error(`El archivo ${path} no contiene JSON válido y no existe una copia de seguridad recuperable. El archivo original se ha conservado; corrígelo o restaura ${backupPath}.`);
+        }
+        throw backupError;
+      }
+    }
+    throw error;
   }
 }
 
+async function writeJsonSafely(path: string, value: unknown): Promise<void> {
+  await Deno.mkdir(DATA_DIR, { recursive: true, mode: 0o700 });
+  const temporary = `${path}.${crypto.randomUUID()}.tmp`;
+  const backup = `${path}.bak`;
+  const contents = JSON.stringify(value, null, 2);
+  try {
+    await Deno.writeTextFile(temporary, contents, { create: true, mode: 0o600 });
+    await restrictLocalFilePermissions(temporary);
+    const existing = await Deno.stat(path).catch(() => null);
+    // Crear siempre la copia anterior, también cuando el rename atómico funciona
+    // (POSIX). En Windows el reemplazo se hace con restauración ante fallos.
+    if (existing?.isFile) {
+      await Deno.copyFile(path, backup);
+      await restrictLocalFilePermissions(backup);
+    }
+    try {
+      await Deno.rename(temporary, path);
+    } catch (renameError) {
+      if (!existing?.isFile) throw renameError;
+      await Deno.remove(path);
+      try {
+        await Deno.rename(temporary, path);
+      } catch (replaceError) {
+        await Deno.copyFile(backup, path).catch(() => {});
+        await restrictLocalFilePermissions(path);
+        throw new Error(`No se pudo reemplazar ${path}; se intentó restaurar la copia anterior. ${replaceError instanceof Error ? replaceError.message : String(replaceError)}`);
+      }
+    }
+    await restrictLocalFilePermissions(path);
+  } finally {
+    await Deno.remove(temporary).catch(() => {});
+  }
+}
+
+interface StoredSecrets {
+  telegramBotToken?: string;
+  telegramAllowedIds?: string;
+  giphyApiKey?: string;
+}
+
+// Serialize settings and secrets writes so quick form submissions cannot race.
+let settingsSaveQueue: Promise<void> = Promise.resolve();
+
 export async function loadSettings(): Promise<AppSettings> {
-  await Deno.mkdir(DATA_DIR, { recursive: true });
+  await Deno.mkdir(DATA_DIR, { recursive: true, mode: 0o700 });
   const envPort = (() => {
     try {
       const raw = Deno.env.get("PORT");
       return raw ? Number(raw) : undefined;
-    } catch {
-      return undefined;
-    }
+    } catch { return undefined; }
   })();
-  try {
-    const raw = await Deno.readTextFile(SETTINGS_PATH);
-    const parsed = JSON.parse(raw) as Partial<AppSettings>;
-    const hadLegacyPin = Boolean(parsed.pinCode);
-    const merged: AppSettings = {
+
+  // No se restablecen preferencias silenciosamente ante un error de lectura:
+  // una configuración dañada se recupera desde .bak o produce un error explícito.
+  const parsed = await readJsonWithBackup<Partial<AppSettings>>(SETTINGS_PATH);
+  const secretsFromDisk = await readJsonWithBackup<StoredSecrets>(SECRETS_PATH);
+  const storedSecrets = secretsFromDisk ?? {};
+  if (!parsed) {
+    // Si settings.json se movió o falta, nunca se descartan secretos que ya
+    // estaban guardados por separado en secrets.json.
+    const initial: AppSettings = {
       ...DEFAULT_SETTINGS,
-      ...parsed,
-      // Environment credentials override settings.json and keep secrets out of the shared project.
-      telegramBotToken: readEnvStr("TELEGRAM_BOT_TOKEN") || parsed.telegramBotToken?.trim() || DEFAULT_SETTINGS.telegramBotToken,
-      telegramAllowedIds: readEnvStr("TELEGRAM_ALLOWED_IDS") || parsed.telegramAllowedIds?.trim() || DEFAULT_SETTINGS.telegramAllowedIds,
-      giphyApiKey: readEnvStr("GIPHY_API_KEY") || parsed.giphyApiKey?.trim() || DEFAULT_SETTINGS.giphyApiKey,
-      // Veyra Desktop/local mode no longer uses PIN authentication. Clear legacy PINs on migration.
-      pinCode: "",
-      maxConcurrent: clampInt(parsed.maxConcurrent ?? DEFAULT_SETTINGS.maxConcurrent, 1, 4),
-      downloadRateLimit: sanitizeRateLimit(parsed.downloadRateLimit ?? DEFAULT_SETTINGS.downloadRateLimit),
-      port: clampInt(envPort ?? parsed.port ?? DEFAULT_SETTINGS.port, 1024, 65535),
+      telegramBotToken: readEnvStr("TELEGRAM_BOT_TOKEN") || storedSecrets.telegramBotToken?.trim() || DEFAULT_SETTINGS.telegramBotToken,
+      telegramAllowedIds: readEnvStr("TELEGRAM_ALLOWED_IDS") || storedSecrets.telegramAllowedIds?.trim() || DEFAULT_SETTINGS.telegramAllowedIds,
+      giphyApiKey: readEnvStr("GIPHY_API_KEY") || storedSecrets.giphyApiKey?.trim() || DEFAULT_SETTINGS.giphyApiKey,
     };
-    await ensureAppDirs(merged);
-    if (hadLegacyPin) await saveSettings(merged);
-    else await restrictSettingsFilePermissions();
-    return merged;
-  } catch {
-    await ensureAppDirs(DEFAULT_SETTINGS);
-    await saveSettings(DEFAULT_SETTINGS);
-    return { ...DEFAULT_SETTINGS };
+    await ensureAppDirs(initial);
+    await saveSettings(initial);
+    return initial;
   }
+
+  const legacyToken = typeof parsed.telegramBotToken === "string" ? parsed.telegramBotToken.trim() : "";
+  const legacyIds = typeof parsed.telegramAllowedIds === "string" ? parsed.telegramAllowedIds.trim() : "";
+  const legacyGiphyKey = typeof parsed.giphyApiKey === "string" ? parsed.giphyApiKey.trim() : "";
+  const hadLegacySecrets = Boolean(legacyToken || legacyIds || legacyGiphyKey);
+  const hadLegacyPin = Boolean(parsed.pinCode);
+  const hadLegacyResolution = parsed.defaultResolutionCap !== "best";
+  const merged: AppSettings = {
+    ...DEFAULT_SETTINGS,
+    ...parsed,
+    // La calidad de vídeo siempre se elige automáticamente por plataforma.
+    // Normaliza valores antiguos (720p/1080p) sin alterar las demás preferencias.
+    defaultResolutionCap: "best",
+    // Precedencia: .env explícito > almacén local de secretos > campos heredados.
+    telegramBotToken: readEnvStr("TELEGRAM_BOT_TOKEN") || storedSecrets.telegramBotToken?.trim() || legacyToken || DEFAULT_SETTINGS.telegramBotToken,
+    telegramAllowedIds: readEnvStr("TELEGRAM_ALLOWED_IDS") || storedSecrets.telegramAllowedIds?.trim() || legacyIds || DEFAULT_SETTINGS.telegramAllowedIds,
+    giphyApiKey: readEnvStr("GIPHY_API_KEY") || storedSecrets.giphyApiKey?.trim() || legacyGiphyKey || DEFAULT_SETTINGS.giphyApiKey,
+    pinCode: "",
+    maxConcurrent: clampInt(parsed.maxConcurrent ?? DEFAULT_SETTINGS.maxConcurrent, 1, 4),
+    downloadRateLimit: sanitizeRateLimit(parsed.downloadRateLimit ?? DEFAULT_SETTINGS.downloadRateLimit),
+    port: clampInt(envPort ?? parsed.port ?? DEFAULT_SETTINGS.port, 1024, 65535),
+  };
+  await ensureAppDirs(merged);
+  if (hadLegacySecrets || hadLegacyPin || hadLegacyResolution || !secretsFromDisk) {
+    await saveSettings(merged);
+    // writeJsonSafely deja un respaldo del archivo anterior. Tras migrar
+    // credenciales antiguas, sustituimos ese respaldo por la versión saneada
+    // para no conservar tokens en texto plano dentro de settings.json.bak.
+    if (hadLegacySecrets) {
+      await Deno.copyFile(SETTINGS_PATH, `${SETTINGS_PATH}.bak`).catch(() => {});
+      await restrictLocalFilePermissions(`${SETTINGS_PATH}.bak`);
+    }
+  } else {
+    await restrictLocalFilePermissions(SETTINGS_PATH);
+    await restrictLocalFilePermissions(SECRETS_PATH);
+  }
+  // Normaliza también copias antiguas si el proceso se interrumpió justo
+  // después de migrar el archivo principal y antes de sanear su respaldo.
+  await Deno.copyFile(SETTINGS_PATH, `${SETTINGS_PATH}.bak`).catch(() => {});
+  await restrictLocalFilePermissions(`${SETTINGS_PATH}.bak`);
+  return merged;
 }
 
 export async function saveSettings(settings: AppSettings): Promise<AppSettings> {
   const clean: AppSettings = {
     ...DEFAULT_SETTINGS,
     ...settings,
+    defaultResolutionCap: "best",
     maxConcurrent: clampInt(settings.maxConcurrent, 1, 4),
     downloadRateLimit: sanitizeRateLimit(settings.downloadRateLimit),
     port: clampInt(settings.port, 1024, 65535),
-    downloadsDir: settings.downloadsDir.trim()
-      ? resolve(settings.downloadsDir.trim())
-      : DEFAULT_SETTINGS.downloadsDir,
+    downloadsDir: settings.downloadsDir.trim() ? resolve(settings.downloadsDir.trim()) : DEFAULT_SETTINGS.downloadsDir,
     cookiesFilePath: settings.cookiesFilePath?.trim() ?? "",
     cookiesProfile: settings.cookiesProfile?.trim() ?? "",
-    // Legacy field retained only for compatibility with older settings files.
     pinCode: "",
     telegramBotEnabled: settings.telegramBotEnabled ?? true,
     telegramBotToken: readEnvStr("TELEGRAM_BOT_TOKEN") || settings.telegramBotToken?.trim() || "",
@@ -175,25 +267,38 @@ export async function saveSettings(settings: AppSettings): Promise<AppSettings> 
     telegramDefaultProfile: settings.telegramDefaultProfile ?? DEFAULT_SETTINGS.telegramDefaultProfile,
     telegramShowProgress: settings.telegramShowProgress ?? true,
     telegramAllowPlaylists: settings.telegramAllowPlaylists ?? true,
-    telegramMaxPlaylistItems: clampInt(
-      settings.telegramMaxPlaylistItems ?? DEFAULT_SETTINGS.telegramMaxPlaylistItems,
-      1,
-      50,
-    ),
+    telegramMaxPlaylistItems: clampInt(settings.telegramMaxPlaylistItems ?? DEFAULT_SETTINGS.telegramMaxPlaylistItems, 1, 50),
     telegramKeepFiles: settings.telegramKeepFiles ?? false,
     giphyApiKey: readEnvStr("GIPHY_API_KEY") || settings.giphyApiKey?.trim() || "",
   };
   await ensureAppDirs(clean);
-  // If a secret is supplied through .env, persist only an empty value in settings.json.
-  // The runtime object returned to the server still contains the environment value.
-  const persisted: AppSettings = {
-    ...clean,
-    telegramBotToken: readEnvStr("TELEGRAM_BOT_TOKEN") ? "" : clean.telegramBotToken,
-    telegramAllowedIds: readEnvStr("TELEGRAM_ALLOWED_IDS") ? "" : clean.telegramAllowedIds,
-    giphyApiKey: readEnvStr("GIPHY_API_KEY") ? "" : clean.giphyApiKey,
+
+  const performSave = async () => {
+    // Los secretos se separan del archivo general. En POSIX se limita a 0600;
+    // en Windows hereda la ACL del directorio de datos del usuario. No se exportan.
+    const envHasToken = Boolean(readEnvStr("TELEGRAM_BOT_TOKEN"));
+    const envHasIds = Boolean(readEnvStr("TELEGRAM_ALLOWED_IDS"));
+    const envHasGiphy = Boolean(readEnvStr("GIPHY_API_KEY"));
+    await writeJsonSafely(SECRETS_PATH, {
+      telegramBotToken: envHasToken ? "" : clean.telegramBotToken,
+      telegramAllowedIds: envHasIds ? "" : clean.telegramAllowedIds,
+      giphyApiKey: envHasGiphy ? "" : clean.giphyApiKey,
+    } satisfies StoredSecrets);
+
+    const persisted: AppSettings = {
+      ...clean,
+      telegramBotToken: "",
+      telegramAllowedIds: "",
+      giphyApiKey: "",
+    };
+    await writeJsonSafely(SETTINGS_PATH, persisted);
+    // El respaldo de settings contiene exactamente el mismo JSON sin secretos.
+    await Deno.copyFile(SETTINGS_PATH, `${SETTINGS_PATH}.bak`).catch(() => {});
+    await restrictLocalFilePermissions(`${SETTINGS_PATH}.bak`);
   };
-  await Deno.writeTextFile(SETTINGS_PATH, JSON.stringify(persisted, null, 2), { mode: 0o600 });
-  await restrictSettingsFilePermissions();
+  const pending = settingsSaveQueue.catch(() => {}).then(performSave);
+  settingsSaveQueue = pending.then(() => undefined, () => undefined);
+  await pending;
   return clean;
 }
 

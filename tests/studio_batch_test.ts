@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createStudioOperationPlan, isStudioOperation } from "../src/studio.ts";
+import { createStudioOperationPlan, getStudioOutputExtension, isStudioOperation } from "../src/studio.ts";
 
 Deno.test("Studio accepts only known operations", () => {
   assert.equal(isStudioOperation("to_flac"), true);
@@ -35,4 +35,51 @@ Deno.test("Studio operation plan rejects paths outside the downloads directory",
   } finally {
     await Deno.remove(root, { recursive: true });
   }
+});
+
+
+Deno.test("Studio exposes correlated video/GIF/audio conversion operations", () => {
+  assert.equal(isStudioOperation("video_to_gif"), true);
+  assert.equal(isStudioOperation("gif_to_mp4"), true);
+  assert.equal(isStudioOperation("extract_mp3"), true);
+  assert.equal(isStudioOperation("to_webm"), true);
+  assert.equal(getStudioOutputExtension("video_to_gif"), "gif");
+  assert.equal(getStudioOutputExtension("gif_to_mp4"), "mp4");
+  assert.equal(getStudioOutputExtension("extract_mp3"), "mp3");
+});
+
+Deno.test("MP4 to GIF plan uses palettegen and GIF looping", async () => {
+  const root = await Deno.makeTempDir({ prefix: "veyra-video-gif-" });
+  try {
+    await Deno.writeFile(`${root}/sample.mp4`, new Uint8Array([0, 0, 0, 0]));
+    const plan = await createStudioOperationPlan(root, "sample.mp4", "video_to_gif");
+    assert.ok(plan.args.includes("-filter_complex"));
+    assert.ok(plan.args.some((arg) => arg.includes("palettegen") && arg.includes("paletteuse")));
+    assert.ok(plan.args.includes("-loop"));
+    assert.ok(plan.args.includes("0"));
+    assert.equal(plan.output.toLowerCase().endsWith(".gif"), true);
+  } finally { await Deno.remove(root, { recursive: true }); }
+});
+
+Deno.test("GIF to MP4 plan creates H.264 video without audio", async () => {
+  const root = await Deno.makeTempDir({ prefix: "veyra-gif-video-" });
+  try {
+    await Deno.writeFile(`${root}/sample.gif`, new Uint8Array([0x47, 0x49, 0x46, 0x38]));
+    const plan = await createStudioOperationPlan(root, "sample.gif", "gif_to_mp4");
+    assert.ok(plan.args.includes("-ignore_loop"));
+    assert.ok(plan.args.includes("libx264"));
+    assert.ok(plan.args.includes("-an"));
+    assert.equal(plan.output.toLowerCase().endsWith(".mp4"), true);
+  } finally { await Deno.remove(root, { recursive: true }); }
+});
+
+Deno.test("MP4 to MP3 plan extracts audio instead of transcoding the video track", async () => {
+  const root = await Deno.makeTempDir({ prefix: "veyra-video-mp3-" });
+  try {
+    await Deno.writeFile(`${root}/sample.mp4`, new Uint8Array([0, 0, 0, 0]));
+    const plan = await createStudioOperationPlan(root, "sample.mp4", "extract_mp3");
+    assert.ok(plan.args.includes("-vn"));
+    assert.ok(plan.args.includes("libmp3lame"));
+    assert.equal(plan.output.toLowerCase().endsWith(".mp3"), true);
+  } finally { await Deno.remove(root, { recursive: true }); }
 });

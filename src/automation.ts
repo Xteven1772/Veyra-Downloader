@@ -125,6 +125,7 @@ export class AutomationManager {
   private rules: AutomationRule[] = [];
   private timer: ReturnType<typeof setInterval> | undefined;
   private checking = false;
+  private persistChain: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly filePath: string,
@@ -133,15 +134,34 @@ export class AutomationManager {
   ) {}
 
   async init(): Promise<void> {
-    try {
-      const raw = await Deno.readTextFile(this.filePath);
-      const parsed = JSON.parse(raw) as unknown;
-      this.rules = Array.isArray(parsed)
-        ? parsed.map(normalizeRule).filter((rule): rule is AutomationRule => rule !== null).slice(0, 100)
-        : [];
-    } catch {
-      this.rules = [];
-      await this.persist();
+    let raw: string | null = null;
+    try { raw = await Deno.readTextFile(this.filePath); }
+    catch (error) {
+      if (!(error instanceof Deno.errors.NotFound)) {
+        throw new Error(`No se pudo leer automatizaciones.json; el archivo original no se modificó: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    if (raw !== null) {
+      try {
+        const parsed = JSON.parse(raw) as unknown;
+        if (!Array.isArray(parsed)) throw new Error("El archivo de automatizaciones no contiene una lista.");
+        this.rules = parsed.map(normalizeRule).filter((rule): rule is AutomationRule => rule !== null).slice(0, 100);
+      } catch {
+        const backupPath = `${this.filePath}.bak`;
+        try {
+          const backup = JSON.parse(await Deno.readTextFile(backupPath)) as unknown;
+          if (!Array.isArray(backup)) throw new Error("El respaldo de automatizaciones no es válido.");
+          await Deno.rename(this.filePath, `${this.filePath}.corrupt-${Date.now()}`).catch(() => {});
+          await Deno.copyFile(backupPath, this.filePath);
+          this.rules = backup.map(normalizeRule).filter((rule): rule is AutomationRule => rule !== null).slice(0, 100);
+          console.warn("Veyra: se recuperaron las automatizaciones desde su respaldo.");
+        } catch (backupError) {
+          const corruptPath = `${this.filePath}.corrupt-${Date.now()}`;
+          await Deno.rename(this.filePath, corruptPath).catch(() => {});
+          this.rules = [];
+          console.error(`Veyra: las automatizaciones estaban dañadas y no había respaldo válido. Se conservó el original como ${corruptPath}; no se sobrescribirá hasta una nueva modificación. ${backupError instanceof Error ? backupError.message : String(backupError)}`);
+        }
+      }
     }
     this.timer = setInterval(() => void this.processDue(), 15_000);
     await this.processDue();
@@ -261,9 +281,24 @@ export class AutomationManager {
   }
 
   private async persist(): Promise<void> {
-    const temporaryPath = `${this.filePath}.tmp`;
-    await Deno.mkdir(this.filePath.replace(/[\\/][^\\/]+$/, ""), { recursive: true });
-    await Deno.writeTextFile(temporaryPath, JSON.stringify(this.rules, null, 2));
-    await Deno.rename(temporaryPath, this.filePath);
+    const snapshot = JSON.stringify(this.rules, null, 2);
+    this.persistChain = this.persistChain.catch(() => {}).then(async () => {
+      const temporaryPath = `${this.filePath}.${crypto.randomUUID()}.tmp`;
+      const backupPath = `${this.filePath}.bak`;
+      await Deno.mkdir(this.filePath.replace(/[\\/][^\\/]+$/, ""), { recursive: true });
+      try {
+        await Deno.writeTextFile(temporaryPath, snapshot, { create: true });
+        const existing = await Deno.stat(this.filePath).catch(() => null);
+        if (existing?.isFile) await Deno.copyFile(this.filePath, backupPath);
+        try { await Deno.rename(temporaryPath, this.filePath); }
+        catch (renameError) {
+          if (!existing?.isFile) throw renameError;
+          await Deno.remove(this.filePath);
+          try { await Deno.rename(temporaryPath, this.filePath); }
+          catch (replaceError) { await Deno.copyFile(backupPath, this.filePath).catch(() => {}); throw replaceError; }
+        }
+      } finally { await Deno.remove(temporaryPath).catch(() => {}); }
+    });
+    await this.persistChain;
   }
 }

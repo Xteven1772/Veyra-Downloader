@@ -106,7 +106,7 @@ export async function inspectUrl(url: string, settings: AppSettings): Promise<In
     "--no-warnings",
     "--flat-playlist",
     "--playlist-end",
-    "200",
+    "500",
     "--encoding",
     "utf-8",
     ...buildCookieArgs(settings),
@@ -135,7 +135,9 @@ export async function inspectUrl(url: string, settings: AppSettings): Promise<In
   }
 
   const raw = JSON.parse(stdout) as Record<string, unknown>;
-  const rawEntries = Array.isArray(raw.entries) ? (raw.entries as Record<string, unknown>[]) : [];
+  const rawEntries = Array.isArray(raw.entries)
+    ? (raw.entries as unknown[]).filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
+    : [];
   const isPlaylist = raw._type === "playlist" || rawEntries.length > 0;
   const extractor = String(raw.extractor_key ?? raw.extractor ?? "Web");
   const isMusic =
@@ -159,12 +161,16 @@ export async function inspectUrl(url: string, settings: AppSettings): Promise<In
       index: idx + 1,
       id,
       title: String(item.title ?? `Elemento #${idx + 1}`),
-      url: itemUrl || url.trim(),
+      url: itemUrl,
       duration: typeof item.duration === "number" ? item.duration : undefined,
       uploader: typeof item.uploader === "string" ? item.uploader : typeof item.channel === "string" ? item.channel : undefined,
       thumbnail: pickThumbnail(item),
+      mediaKind: typeof item.vcodec === "string" && item.vcodec !== "none"
+        ? "video"
+        : typeof item.acodec === "string" && item.acodec !== "none" ? "audio" : "other",
+      extension: typeof item.ext === "string" ? item.ext.toLowerCase() : undefined,
     };
-  });
+  }).filter((entry) => Boolean(entry.url) && entry.url !== url.trim());
 
   const duration = typeof raw.duration === "number" ? raw.duration : undefined;
   const formatInfo = isPlaylist ? undefined : summarizeFormats(raw, duration);
@@ -174,6 +180,7 @@ export async function inspectUrl(url: string, settings: AppSettings): Promise<In
     isPlaylist,
     formatInfo,
     audioOnly: Boolean(formatInfo && !formatInfo.hasVideo && formatInfo.hasAudio),
+    downloadEngine: "yt-dlp",
     title: String(raw.title ?? (isPlaylist ? "Playlist detectada" : "Multimedia detectado")),
     uploader: String(raw.uploader ?? raw.channel ?? raw.artist ?? extractor),
     extractor,
@@ -327,53 +334,11 @@ export function buildYtDlpArgs(job: QueueJob, settings: AppSettings): string[] {
         break;
     }
   } else {
-    const effectiveCap = opts.profile === "video_720p60" && opts.resolutionCap === "1080p60"
-      ? "720p60"
-      : opts.resolutionCap;
-
-    if (opts.maxHeight && opts.maxHeight > 0) {
-      const h = Math.round(opts.maxHeight);
-      args.push(
-        "-f",
-        `bv*[height<=${h}]+ba/b[height<=${h}]/bv*[height<=${h}]`,
-        "-S",
-        `res:${h},vcodec:h264,ext:mp4:m4a`,
-        "--merge-output-format",
-        "mp4",
-      );
-    } else if (effectiveCap === "best") {
-      args.push("-f", "bv*+ba/b", "--merge-output-format", "mp4");
-    } else if (effectiveCap === "480p") {
-      args.push(
-        "-f",
-        "bv*[height<=480]+ba/b[height<=480]",
-        "-S",
-        "res:480,vcodec:h264,ext:mp4:m4a",
-        "--merge-output-format",
-        "mp4",
-      );
-    } else if (effectiveCap === "720p60") {
-      args.push(
-        "-f",
-        "bv*[height<=720][fps<=60]+ba/b[height<=720][fps<=60]",
-        "-S",
-        "res:720,fps:60,vcodec:h264,ext:mp4:m4a",
-        "--merge-output-format",
-        "mp4",
-      );
-    } else {
-      // Default 1080p60 cap
-      args.push(
-        "-f",
-        "bv*[height<=1080][fps<=60]+ba/b[height<=1080][fps<=60]",
-        "-S",
-        "res:1080,fps:60,vcodec:h264,ext:mp4:m4a",
-        "--merge-output-format",
-        "mp4",
-      );
-    }
-
-    args.push("--embed-chapters");
+    // Selección automática por extractor: mejor vídeo disponible + mejor audio;
+    // si la plataforma no expone pistas separadas, se usa el mejor formato combinado.
+    // No se fijan resolución, FPS, códec ni contenedor. FFmpeg realiza la fusión
+    // de flujos cuando la fuente los entrega por separado.
+    args.push("-f", "bestvideo*+bestaudio/best", "--embed-chapters");
   }
 
   // Metadata & Cover Art

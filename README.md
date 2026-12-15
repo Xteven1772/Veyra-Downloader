@@ -1,6 +1,28 @@
-# Veyra 4.3.0 — Your media, your universe.
+# Veyra 4.9.3 — Local Media Workspace
 
-Veyra es un centro multimedia personal para Windows, ejecutado localmente en `127.0.0.1`. El proyecto combina Deno/TypeScript, HTML/CSS/JavaScript, yt-dlp, FFmpeg y Telegram.
+Veyra es un espacio multimedia personal para escritorio. Su base combina Deno/TypeScript, Tauri 2, HTML/CSS/JavaScript, yt-dlp y FFmpeg. El servicio HTTP se enlaza exclusivamente a `127.0.0.1`; el trabajo con archivos y la configuración permanecen en el equipo.
+
+## Estado de la consolidación 4.5.1 → 4.9.0
+
+- **Media Core:** Cola con recuperación de tareas interrumpidas, cancelación coherente, snapshots WebSocket y recuperación por API; Studio conserva los originales y envía las operaciones de edición a `downloads/Estudio/`; Biblioteca conserva etiquetas, colecciones y notas; automatizaciones guardadas localmente; GIF Studio mantiene Anime como categoría inicial y consulta GIPHY desde el backend.
+- **Desktop Experience:** ventana Tauri con controles nativos, tamaño y estado recordados, icono de bandeja, restauración desde la bandeja, cierre a bandeja opcional, salida completa, inicio con Windows opcional, inicio minimizado e instancia única.
+- **Mi espacio:** preferencias de distribución y navegación, perfiles locales, exportación/importación de perfiles sin credenciales, accesos y visibilidad de módulos, reducción de movimiento y personalización visual.
+- **Backend local:** el proceso Tauri gestiona el ciclo de vida del backend; verifica PID, aplicación y ruta del proyecto antes de recuperar un servidor existente. El endpoint de salud no devuelve credenciales.
+- **Resiliencia:** escrituras temporales, respaldos `.bak`, restauración y preservación de archivos corruptos para ajustes, historial, automatizaciones e índice de biblioteca.
+- **Diagnóstico:** informa versiones de motores, disponibilidad de carpetas y archivos de estado, sin exponer tokens ni claves.
+
+
+Consulta `GUIA-COMPATIBILIDAD-MULTIMEDIA-4.9.3.md` para el comportamiento de los extractores por plataforma, la selección automática de calidad, el motor opcional gallery-dl y las conversiones correlacionadas de Studio.
+
+## Dependencias y conectividad
+
+El código de Veyra usa imports locales y módulos compatibles con Deno/Node; las pruebas se han ajustado para evitar dependencias de aserción descargadas desde registries remotos. YouTube/otros orígenes, GIPHY y Telegram siguen necesitando Internet cuando se utilizan. FFmpeg, FFprobe y yt-dlp son herramientas externas requeridas por las funciones que las usan; `gallery-dl` es opcional. El sidecar Deno se prepara para el futuro paquete, pero el bundle/instalador continúa desactivado hasta Veyra 5.0.
+
+## Validación
+
+La comprobación estática de esta entrega cubre sintaxis JavaScript/TypeScript, estructura JSON/TOML, IDs de interfaz y rutas incluidas en el parche. La compilación de Deno, los tests Deno, Cargo/Tauri y la prueba de ciclo de vida real deben ejecutarse en Windows con las dependencias instaladas; no se marcan como validados por esta entrega.
+
+---
 
 ## Veyra 4.1.0 — Personal Workspace Experience
 

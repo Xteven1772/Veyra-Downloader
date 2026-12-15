@@ -1,25 +1,25 @@
-# Estado de pruebas — Veyra Studio 4.1.0
+# Estado de pruebas — Veyra 4.9.0
 
-## Validaciones realizadas en el entorno de construcción
+## Validado estáticamente en el paquete
 
-- `node --check public/app.js` y `node --check public/mini.js`.
-- JSON válido en `deno.json`, `data/settings.example.json`, `public/manifest.webmanifest` y archivos de configuración Tauri.
-- CSS analizado sin errores de sintaxis.
-- HTML: 228 IDs, sin duplicados; 220 referencias `getElementById`, sin referencias ausentes.
-- Verificación de versiones sincronizadas en frontend, backend, Deno y Tauri.
-- `bundle.active` permanece desactivado: el instalador continúa aplazado.
+- `node --check` en los scripts JavaScript de la interfaz.
+- Transpilación/análisis sintáctico TypeScript con `tsc --noEmit --noCheck` para fuentes y pruebas (no equivale a `deno check`).
+- JSON y TOML parseables.
+- 305 IDs HTML únicos; 288 referencias `getElementById` encontradas sin ID ausente.
+- Ningún import de aserciones desde `deno.land` o `jsr:` en `src/` o `tests/`.
+- El servicio HTTP enlaza a `127.0.0.1`; la matriz de pruebas incluye validación Host/Origin, rutas y enlaces simbólicos.
+- Integridad del ZIP de parche.
 
-## Cambios funcionales de esta versión
+## Pendiente de ejecutar en Windows
 
-- Preferencias de apariencia persistentes en el almacenamiento local del WebView.
-- Resumen y actividad reciente conectados a la cola y a la biblioteca que comunica el backend.
-- Los accesos rápidos navegan a las vistas existentes; no sustituyen ni duplican las funciones multimedia.
+- `deno task check` y `deno task test` con Deno 2.x.
+- Compilación Rust/Tauri mediante `iniciar-veyra.vbs`.
+- Ejecutar el backend sidecar en Release desde una compilación limpia.
+- Probar inicio, cierre, bandeja, autoarranque, inicio minimizado, restauración de instancia única y liberación de puertos.
+- Probar descarga, cancelación y reanudación de yt-dlp; conversiones FFmpeg/FFprobe; GIF/GIPHY (requiere clave e Internet); Telegram (requiere bot y red); persistencia de Biblioteca y automatizaciones.
 
-## Pendiente de entorno Windows
+## Limitaciones declaradas
 
-- `deno check src/server.ts` y `deno test`.
-- `cargo check` y `cargo tauri dev` con Rust, WebView2 y Tauri CLI 2.
-- Comprobación visual en Windows en escalas DPI y resoluciones diferentes.
-- Verificación de persistencia de preferencias después de cerrar y volver a abrir Veyra.
-
-La compilación real de Tauri y las pruebas interactivas de la nueva apariencia no se han ejecutado en este entorno. No se declara generado un instalador ni empaquetado autónomo.
+- Credenciales en `data/secrets.json` separadas pero no cifradas con DPAPI.
+- Notificaciones nativas con identidad/icono de Veyra pendientes del instalador 5.0.
+- `bundle.active=false`; no hay instalador ni updater listo.

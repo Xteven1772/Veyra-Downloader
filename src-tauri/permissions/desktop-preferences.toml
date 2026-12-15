@@ -4,6 +4,8 @@ description = "Permite a la interfaz local de Veyra consultar el estado de inici
 commands.allow = [
   "get_desktop_preferences",
   "set_close_to_tray",
+  "set_start_with_windows",
+  "set_start_minimized",
   "get_startup_status",
   "retry_backend_veyra",
   "open_veyra_logs",

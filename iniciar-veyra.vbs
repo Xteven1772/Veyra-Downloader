@@ -5,18 +5,8 @@ Set fso = CreateObject("Scripting.FileSystemObject")
 root = fso.GetParentFolderName(WScript.ScriptFullName)
 logPath = fso.BuildPath(root, "logs\desktop-launch.log")
 
-' Evita duplicados: si Veyra ya está abierta, trae esa ventana al frente.
-On Error Resume Next
-Set wmi = GetObject("winmgmts:\\.\root\cimv2")
-Set processes = wmi.ExecQuery("SELECT ProcessId FROM Win32_Process WHERE Name='veyra-studio.exe' OR Name='veyra_studio.exe'")
-If Err.Number = 0 Then
-  For Each process In processes
-    shell.AppActivate CLng(process.ProcessId)
-    WScript.Quit 0
-  Next
-End If
-Err.Clear
-On Error GoTo 0
+' La instancia única se administra desde el núcleo nativo de Tauri.
+' Si Veyra ya está abierta, el segundo proceso envía una señal para restaurar la ventana.
 
 launcher = fso.BuildPath(root, "iniciar-tauri.bat")
 If Not fso.FileExists(launcher) Then

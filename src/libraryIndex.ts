@@ -20,9 +20,14 @@ function withIndexMutation<T>(operation: () => Promise<T>): Promise<T> {
 }
 
 export async function readLibraryIndex(dataDir: string): Promise<LibraryIndex> {
-  try {
-    const parsed = JSON.parse(await Deno.readTextFile(join(dataDir, INDEX_FILE))) as unknown;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+  const path = join(dataDir, INDEX_FILE);
+  let raw: string;
+  try { raw = await Deno.readTextFile(path); }
+  catch (error) { if (error instanceof Deno.errors.NotFound) return {}; throw error; }
+
+  const parseClean = (contents: string): LibraryIndex => {
+    const parsed = JSON.parse(contents) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("El índice de biblioteca no contiene un objeto válido.");
     const clean: LibraryIndex = {};
     for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
       if (!value || typeof value !== "object") continue;
@@ -35,25 +40,46 @@ export async function readLibraryIndex(dataDir: string): Promise<LibraryIndex> {
       };
     }
     return clean;
-  } catch {
-    return {};
+  };
+
+  try { return parseClean(raw); }
+  catch {
+    const backupPath = `${path}.bak`;
+    try {
+      const backup = await Deno.readTextFile(backupPath);
+      const cleanBackup = parseClean(backup);
+      await Deno.rename(path, `${path}.corrupt-${Date.now()}`).catch(() => {});
+      await Deno.copyFile(backupPath, path);
+      console.warn("Veyra: el índice de biblioteca se recuperó desde library-index.json.bak.");
+      return cleanBackup;
+    } catch (backupError) {
+      throw new Error(`El índice de biblioteca está dañado y no existe un respaldo válido. El archivo original se conserva; no se sobrescribió. ${backupError instanceof Error ? backupError.message : String(backupError)}`);
+    }
   }
 }
 
 export async function writeLibraryIndex(dataDir: string, index: LibraryIndex): Promise<void> {
-  await Deno.mkdir(dataDir, { recursive: true });
+  await Deno.mkdir(dataDir, { recursive: true, mode: 0o700 });
   const path = join(dataDir, INDEX_FILE);
-  const temp = `${path}.tmp`;
-  await Deno.writeTextFile(temp, JSON.stringify(index, null, 2));
+  const temp = `${path}.${crypto.randomUUID()}.tmp`;
+  const backup = `${path}.bak`;
   try {
-    await Deno.rename(temp, path);
-  } catch (error) {
-    // Windows may not replace an existing destination with rename(); retry after removal.
-    if (!(error instanceof Deno.errors.AlreadyExists) && !(error instanceof Deno.errors.PermissionDenied)) throw error;
-    await Deno.remove(path).catch(() => {});
-    await Deno.rename(temp, path);
-  }
-  if (Deno.build.os !== "windows") await Deno.chmod(path, 0o600).catch(() => {});
+    await Deno.writeTextFile(temp, JSON.stringify(index, null, 2), { create: true, mode: 0o600 });
+    const existing = await Deno.stat(path).catch(() => null);
+    // Respaldar siempre antes del reemplazo para que la copia exista también en POSIX.
+    if (existing?.isFile) await Deno.copyFile(path, backup);
+    try { await Deno.rename(temp, path); }
+    catch (error) {
+      if (!existing?.isFile || (!(error instanceof Deno.errors.AlreadyExists) && !(error instanceof Deno.errors.PermissionDenied))) throw error;
+      await Deno.remove(path);
+      try { await Deno.rename(temp, path); }
+      catch (replaceError) { await Deno.copyFile(backup, path).catch(() => {}); throw replaceError; }
+    }
+    if (Deno.build.os !== "windows") {
+      await Deno.chmod(path, 0o600).catch(() => {});
+      await Deno.chmod(backup, 0o600).catch(() => {});
+    }
+  } finally { await Deno.remove(temp).catch(() => {}); }
 }
 
 export async function updateLibraryAnnotations(

@@ -115,14 +115,18 @@ for (const oldKey of [
 
 const APPEARANCE_DEFAULTS = Object.freeze({ theme: "violet", accent: "#9d76ff", density: "comfortable", scale: 100, ambient: true, companion: true, backgroundMode: "theme", gradientCount: 2, bgColor1: "#100b20", bgColor2: "#21143c", bgColor3: "#080711", gradientAngle: 135, characterImage: "" });
 const WORKSPACE_PREFERENCES_KEY = "veyra-workspace-preferences";
-const WORKSPACE_DEFAULTS = Object.freeze({ startView: "home", rememberLastView: false, sidebarCollapsed: false, showHero: true, showInsights: true, showQuickAccess: true, showActivity: true, reducedMotion: false });
+const WORKSPACE_DEFAULTS = Object.freeze({ startView: "home", rememberLastView: false, sidebarCollapsed: false, showHero: true, showInsights: true, showQuickAccess: true, showActivity: true, showQueue: true, showLibrary: true, showStudio: true, showAutomation: true, showGiphy: true, showSystem: true, reducedMotion: false });
 const WORKSPACE_VIEWS = new Set(["home", "queue", "library", "studio", "giphy", "automation", "system"]);
+function isWorkspaceViewVisible(view, preferences = workspacePreferences) {
+  const key = ({ queue: "showQueue", library: "showLibrary", studio: "showStudio", automation: "showAutomation", giphy: "showGiphy", system: "showSystem" })[view];
+  return !key || preferences[key] !== false;
+}
 function readWorkspacePreferences() {
   try {
     const saved = JSON.parse(localStorage.getItem(WORKSPACE_PREFERENCES_KEY) || "{}");
     const merged = { ...WORKSPACE_DEFAULTS, ...(saved && typeof saved === "object" ? saved : {}) };
     if (!WORKSPACE_VIEWS.has(merged.startView)) merged.startView = WORKSPACE_DEFAULTS.startView;
-    for (const key of ["rememberLastView", "sidebarCollapsed", "showHero", "showInsights", "showQuickAccess", "showActivity", "reducedMotion"]) merged[key] = Boolean(merged[key]);
+    for (const key of ["rememberLastView", "sidebarCollapsed", "showHero", "showInsights", "showQuickAccess", "showActivity", "showQueue", "showLibrary", "showStudio", "showAutomation", "showGiphy", "showSystem", "reducedMotion"]) merged[key] = Boolean(merged[key]);
     return merged;
   } catch { return { ...WORKSPACE_DEFAULTS }; }
 }
@@ -135,6 +139,20 @@ function applyWorkspacePreferences() {
   document.body.classList.toggle("workspace-hide-quick", !p.showQuickAccess);
   document.body.classList.toggle("workspace-hide-activity", !p.showActivity);
   document.body.classList.toggle("workspace-reduced-motion", p.reducedMotion);
+  const navVisibility = {
+    "nav-queue": p.showQueue, "nav-library": p.showLibrary, "nav-studio": p.showStudio,
+    "nav-automation": p.showAutomation, "nav-giphy": p.showGiphy, "nav-system": p.showSystem,
+  };
+  for (const [id, visible] of Object.entries(navVisibility)) {
+    const item = document.getElementById(id);
+    item?.classList.toggle("workspace-nav-hidden", !visible);
+  }
+  const toolsVisible = p.showStudio || p.showAutomation || p.showGiphy;
+  document.querySelectorAll(".nav-section-tools").forEach((item) => item.classList.toggle("workspace-nav-hidden", !toolsVisible));
+  document.querySelectorAll(".nav-section-system").forEach((item) => item.classList.toggle("workspace-nav-hidden", !p.showSystem));
+  if (typeof state !== "undefined" && state.activeView && !isWorkspaceViewVisible(state.activeView, p)) {
+    switchView("home");
+  }
   const button = document.getElementById("sidebar-collapse-btn");
   if (button) {
     button.setAttribute("aria-pressed", String(p.sidebarCollapsed));
@@ -147,7 +165,9 @@ function syncWorkspacePreferenceControls() {
     "workspace-start-view": "startView", "workspace-remember-view": "rememberLastView",
     "workspace-sidebar-collapsed": "sidebarCollapsed", "workspace-show-hero": "showHero",
     "workspace-show-insights": "showInsights", "workspace-show-quick": "showQuickAccess",
-    "workspace-show-activity": "showActivity", "workspace-reduced-motion": "reducedMotion",
+    "workspace-show-activity": "showActivity", "workspace-show-queue": "showQueue", "workspace-show-library": "showLibrary",
+    "workspace-show-studio": "showStudio", "workspace-show-automation": "showAutomation", "workspace-show-giphy": "showGiphy",
+    "workspace-show-system": "showSystem", "workspace-reduced-motion": "reducedMotion",
   };
   for (const [id, key] of Object.entries(map)) {
     const control = document.getElementById(id);
@@ -158,7 +178,7 @@ function syncWorkspacePreferenceControls() {
 }
 function saveWorkspacePreferences(changes = {}) {
   workspacePreferences = { ...workspacePreferences, ...changes };
-  if (!WORKSPACE_VIEWS.has(workspacePreferences.startView)) workspacePreferences.startView = "home";
+  if (!WORKSPACE_VIEWS.has(workspacePreferences.startView) || !isWorkspaceViewVisible(workspacePreferences.startView, workspacePreferences)) workspacePreferences.startView = "home";
   try { localStorage.setItem(WORKSPACE_PREFERENCES_KEY, JSON.stringify(workspacePreferences)); }
   catch (error) { console.warn("Veyra: no se pudo guardar el espacio personal:", error); }
   applyWorkspacePreferences();
@@ -171,7 +191,123 @@ function resolveWorkspaceStartView() {
     const last = localStorage.getItem("veyra-last-view");
     if (WORKSPACE_VIEWS.has(last)) return last;
   }
-  return workspacePreferences.startView;
+  return isWorkspaceViewVisible(workspacePreferences.startView) ? workspacePreferences.startView : "home";
+}
+
+
+// Perfiles del espacio personal: incluyen diseño y distribución, nunca credenciales.
+const WORKSPACE_PROFILES_KEY = "veyra-workspace-profiles";
+const WORKSPACE_EXPORT_SCHEMA = "veyra-workspace";
+function readWorkspaceProfiles() {
+  try {
+    const value = JSON.parse(localStorage.getItem(WORKSPACE_PROFILES_KEY) || "[]");
+    return Array.isArray(value) ? value.filter((item) => item && typeof item.name === "string" && item.preferences && typeof item.preferences === "object") : [];
+  } catch { return []; }
+}
+function syncWorkspaceProfiles() {
+  const select = document.getElementById("workspace-profile-select");
+  if (!select) return;
+  const selected = select.value;
+  select.replaceChildren(new Option("Selecciona un espacio…", ""));
+  readWorkspaceProfiles().forEach((profile, index) => select.add(new Option(profile.name.slice(0, 48), String(index))));
+  if (selected && Number.isInteger(Number(selected)) && readWorkspaceProfiles()[Number(selected)]) select.value = selected;
+}
+function safeWorkspacePreferences(value) {
+  const source = value && typeof value === "object" ? value : {};
+  const next = { ...WORKSPACE_DEFAULTS, ...source };
+  if (!WORKSPACE_VIEWS.has(next.startView)) next.startView = WORKSPACE_DEFAULTS.startView;
+  for (const key of ["rememberLastView", "sidebarCollapsed", "showHero", "showInsights", "showQuickAccess", "showActivity", "showQueue", "showLibrary", "showStudio", "showAutomation", "showGiphy", "showSystem", "reducedMotion"]) next[key] = Boolean(next[key]);
+  return next;
+}
+function safeAppearancePreferences(value) {
+  const source = value && typeof value === "object" ? value : {};
+  const allowedThemes = new Set(["violet", "aurora", "rose"]);
+  const allowedDensity = new Set(["comfortable", "compact"]);
+  const color = (v, fallback) => /^#[0-9a-f]{6}$/i.test(String(v || "")) ? String(v) : fallback;
+  return {
+    theme: allowedThemes.has(source.theme) ? source.theme : APPEARANCE_DEFAULTS.theme,
+    accent: color(source.accent, APPEARANCE_DEFAULTS.accent),
+    density: allowedDensity.has(source.density) ? source.density : APPEARANCE_DEFAULTS.density,
+    scale: [90, 95, 100, 105, 110].includes(Number(source.scale)) ? Number(source.scale) : APPEARANCE_DEFAULTS.scale,
+    ambient: typeof source.ambient === "boolean" ? source.ambient : APPEARANCE_DEFAULTS.ambient,
+    companion: typeof source.companion === "boolean" ? source.companion : APPEARANCE_DEFAULTS.companion,
+    backgroundMode: ["theme", "solid", "linear", "radial"].includes(source.backgroundMode) ? source.backgroundMode : APPEARANCE_DEFAULTS.backgroundMode,
+    gradientCount: [1, 2, 3].includes(Number(source.gradientCount)) ? Number(source.gradientCount) : APPEARANCE_DEFAULTS.gradientCount,
+    bgColor1: color(source.bgColor1, APPEARANCE_DEFAULTS.bgColor1),
+    bgColor2: color(source.bgColor2, APPEARANCE_DEFAULTS.bgColor2),
+    bgColor3: color(source.bgColor3, APPEARANCE_DEFAULTS.bgColor3),
+    gradientAngle: Number.isFinite(Number(source.gradientAngle)) ? Math.max(0, Math.min(360, Number(source.gradientAngle))) : APPEARANCE_DEFAULTS.gradientAngle,
+    // Las ilustraciones grandes permanecen en IndexedDB y nunca salen en perfiles/exportaciones.
+  };
+}
+function saveWorkspaceProfile(name) {
+  const cleanName = String(name || "").trim().slice(0, 48);
+  if (!cleanName) throw new Error("Escribe un nombre para el espacio.");
+  const profiles = readWorkspaceProfiles();
+  const profile = {
+    name: cleanName,
+    updatedAt: new Date().toISOString(),
+    preferences: {
+      workspace: safeWorkspacePreferences(workspacePreferences),
+      appearance: safeAppearancePreferences(appearancePreferences),
+    },
+  };
+  const existing = profiles.findIndex((item) => item.name.toLocaleLowerCase() === cleanName.toLocaleLowerCase());
+  if (existing >= 0) profiles[existing] = profile;
+  else profiles.push(profile);
+  const kept = profiles.slice(-30);
+  localStorage.setItem(WORKSPACE_PROFILES_KEY, JSON.stringify(kept));
+  syncWorkspaceProfiles();
+  const select = document.getElementById("workspace-profile-select");
+  if (select) select.value = String(kept.findIndex((item) => item.name.toLocaleLowerCase() === cleanName.toLocaleLowerCase()));
+}
+function applyWorkspaceProfile(index) {
+  const profile = readWorkspaceProfiles()[index];
+  if (!profile) throw new Error("Selecciona un perfil válido.");
+  const bundle = profile.preferences || {};
+  saveWorkspacePreferences(safeWorkspacePreferences(bundle.workspace));
+  updateAppearance({ ...safeAppearancePreferences(bundle.appearance), characterImage: appearancePreferences.characterImage });
+}
+function exportWorkspaceSettings() {
+  const payload = {
+    schema: WORKSPACE_EXPORT_SCHEMA,
+    schemaVersion: 1,
+    exportedAt: new Date().toISOString(),
+    workspace: safeWorkspacePreferences(workspacePreferences),
+    appearance: safeAppearancePreferences(appearancePreferences),
+    appearancePresets: readAppearancePresets().slice(0, 30).map((item) => ({ name: String(item.name).slice(0, 48), preferences: safeAppearancePreferences(item.preferences) })),
+    workspaceProfiles: readWorkspaceProfiles().slice(0, 30).map((item) => ({
+      name: item.name.slice(0, 48),
+      preferences: {
+        workspace: safeWorkspacePreferences(item.preferences.workspace),
+        appearance: safeAppearancePreferences(item.preferences.appearance),
+      },
+    })),
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `veyra-mi-espacio-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.append(anchor); anchor.click(); anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+async function importWorkspaceSettings(file) {
+  if (!file || file.size > 1024 * 1024) throw new Error("El archivo debe ser JSON y no superar 1 MB.");
+  const payload = JSON.parse(await file.text());
+  if (payload?.schema !== WORKSPACE_EXPORT_SCHEMA || payload?.schemaVersion !== 1) throw new Error("El archivo no es una exportación compatible de Mi espacio.");
+  saveWorkspacePreferences(safeWorkspacePreferences(payload.workspace));
+  updateAppearance({ ...safeAppearancePreferences(payload.appearance), characterImage: appearancePreferences.characterImage });
+  if (Array.isArray(payload.appearancePresets)) {
+    const presets = payload.appearancePresets.slice(0, 30).filter((item) => item && typeof item.name === "string").map((item) => ({ name: item.name.slice(0, 48), preferences: safeAppearancePreferences(item.preferences) }));
+    localStorage.setItem("veyra-appearance-presets", JSON.stringify(presets));
+    syncAppearancePresets();
+  }
+  if (Array.isArray(payload.workspaceProfiles)) {
+    const profiles = payload.workspaceProfiles.slice(0, 30).filter((item) => item && typeof item.name === "string" && item.preferences).map((item) => ({ name: item.name.slice(0, 48), updatedAt: new Date().toISOString(), preferences: { workspace: safeWorkspacePreferences(item.preferences.workspace), appearance: { ...safeAppearancePreferences(item.preferences.appearance), characterImage: "" } } }));
+    localStorage.setItem(WORKSPACE_PROFILES_KEY, JSON.stringify(profiles));
+    syncWorkspaceProfiles();
+  }
 }
 let appearancePreferences = { ...APPEARANCE_DEFAULTS };
 let refreshMatrixRain = () => {};
@@ -531,6 +667,9 @@ const els = {
   setPanelAppearance: document.getElementById("set-panel-appearance"),
   setPanelDesktop: document.getElementById("set-panel-desktop"),
   desktopCloseToTray: document.getElementById("desktop-close-to-tray"),
+  desktopStartWithWindows: document.getElementById("desktop-start-with-windows"),
+  desktopStartMinimized: document.getElementById("desktop-start-minimized"),
+  desktopStartupStatus: document.getElementById("desktop-startup-status"),
   workspaceStartView: document.getElementById("workspace-start-view"),
   workspaceRememberView: document.getElementById("workspace-remember-view"),
   workspaceSidebarCollapsed: document.getElementById("workspace-sidebar-collapsed"),
@@ -538,6 +677,12 @@ const els = {
   workspaceShowInsights: document.getElementById("workspace-show-insights"),
   workspaceShowQuick: document.getElementById("workspace-show-quick"),
   workspaceShowActivity: document.getElementById("workspace-show-activity"),
+  workspaceShowQueue: document.getElementById("workspace-show-queue"),
+  workspaceShowLibrary: document.getElementById("workspace-show-library"),
+  workspaceShowStudio: document.getElementById("workspace-show-studio"),
+  workspaceShowAutomation: document.getElementById("workspace-show-automation"),
+  workspaceShowGiphy: document.getElementById("workspace-show-giphy"),
+  workspaceShowSystem: document.getElementById("workspace-show-system"),
   workspaceReducedMotion: document.getElementById("workspace-reduced-motion"),
   desktopPreferenceStatus: document.getElementById("desktop-preference-status"),
   desktopNotificationStatus: document.getElementById("desktop-notification-status"),
@@ -751,7 +896,8 @@ function setupSettingsDrawer() {
   const workspaceControlIds = [
     "workspace-start-view", "workspace-remember-view", "workspace-sidebar-collapsed",
     "workspace-show-hero", "workspace-show-insights", "workspace-show-quick",
-    "workspace-show-activity", "workspace-reduced-motion",
+    "workspace-show-activity", "workspace-show-queue", "workspace-show-library", "workspace-show-studio",
+    "workspace-show-automation", "workspace-show-giphy", "workspace-show-system", "workspace-reduced-motion",
   ];
   const readWorkspaceControls = () => saveWorkspacePreferences({
     startView: els.workspaceStartView?.value || "home",
@@ -761,12 +907,56 @@ function setupSettingsDrawer() {
     showInsights: Boolean(els.workspaceShowInsights?.checked),
     showQuickAccess: Boolean(els.workspaceShowQuick?.checked),
     showActivity: Boolean(els.workspaceShowActivity?.checked),
+    showQueue: Boolean(els.workspaceShowQueue?.checked),
+    showLibrary: Boolean(els.workspaceShowLibrary?.checked),
+    showStudio: Boolean(els.workspaceShowStudio?.checked),
+    showAutomation: Boolean(els.workspaceShowAutomation?.checked),
+    showGiphy: Boolean(els.workspaceShowGiphy?.checked),
+    showSystem: Boolean(els.workspaceShowSystem?.checked),
     reducedMotion: Boolean(els.workspaceReducedMotion?.checked),
   });
   for (const id of workspaceControlIds) {
     document.getElementById(id)?.addEventListener("change", readWorkspaceControls);
   }
   els.workspaceResetBtn?.addEventListener("click", () => saveWorkspacePreferences({ ...WORKSPACE_DEFAULTS }));
+  syncWorkspaceProfiles();
+  document.getElementById("workspace-profile-save")?.addEventListener("click", () => {
+    try {
+      saveWorkspaceProfile(document.getElementById("workspace-profile-name")?.value || "");
+      const status = document.getElementById("workspace-profile-status");
+      if (status) status.textContent = "Espacio guardado en este equipo.";
+      const name = document.getElementById("workspace-profile-name"); if (name) name.value = "";
+    } catch (error) { showToast(error instanceof Error ? error.message : String(error), "error"); }
+  });
+  document.getElementById("workspace-profile-apply")?.addEventListener("click", () => {
+    try {
+      const index = Number(document.getElementById("workspace-profile-select")?.value);
+      if (!Number.isInteger(index)) throw new Error("Selecciona un espacio guardado.");
+      applyWorkspaceProfile(index);
+      const status = document.getElementById("workspace-profile-status"); if (status) status.textContent = "Espacio aplicado correctamente.";
+    } catch (error) { showToast(error instanceof Error ? error.message : String(error), "error"); }
+  });
+  document.getElementById("workspace-profile-delete")?.addEventListener("click", () => {
+    const select = document.getElementById("workspace-profile-select");
+    const index = Number(select?.value);
+    if (!Number.isInteger(index)) return;
+    const profiles = readWorkspaceProfiles();
+    if (!profiles[index]) return;
+    profiles.splice(index, 1); localStorage.setItem(WORKSPACE_PROFILES_KEY, JSON.stringify(profiles)); syncWorkspaceProfiles();
+    const status = document.getElementById("workspace-profile-status"); if (status) status.textContent = "Espacio eliminado.";
+  });
+  document.getElementById("workspace-export-btn")?.addEventListener("click", () => {
+    try { exportWorkspaceSettings(); const status = document.getElementById("workspace-profile-status"); if (status) status.textContent = "Exportación creada. No incluye tokens ni credenciales."; }
+    catch (error) { showToast(error instanceof Error ? error.message : String(error), "error"); }
+  });
+  const workspaceImportInput = document.getElementById("workspace-import-file");
+  document.getElementById("workspace-import-btn")?.addEventListener("click", () => workspaceImportInput?.click());
+  workspaceImportInput?.addEventListener("change", async () => {
+    const file = workspaceImportInput.files?.[0]; if (!file) return;
+    try { await importWorkspaceSettings(file); const status = document.getElementById("workspace-profile-status"); if (status) status.textContent = "Mi espacio se importó correctamente. Las credenciales no se modificaron."; }
+    catch (error) { showToast(error instanceof Error ? error.message : String(error), "error", 7000); }
+    finally { workspaceImportInput.value = ""; }
+  });
 
   // La preferencia de bandeja se guarda en un archivo separado, fuera de los
   // ajustes de descargas y Telegram.
@@ -774,13 +964,20 @@ function setupSettingsDrawer() {
   if (typeof nativeInvoke === "function") {
     void nativeInvoke("get_desktop_preferences").then((preferences) => {
       if (els.desktopCloseToTray) els.desktopCloseToTray.checked = Boolean(preferences?.closeToTray);
+      if (els.desktopStartWithWindows) els.desktopStartWithWindows.checked = Boolean(preferences?.startWithWindows);
+      if (els.desktopStartMinimized) els.desktopStartMinimized.checked = Boolean(preferences?.startMinimized);
       if (els.desktopPreferenceStatus) els.desktopPreferenceStatus.textContent = preferences?.closeToTray
         ? "Activado: al cerrar, Veyra permanece en la bandeja del sistema."
         : "Desactivado: al cerrar, Veyra termina su backend y sale completamente.";
+      if (els.desktopStartupStatus) els.desktopStartupStatus.textContent = preferences?.startWithWindows
+        ? "Veyra está configurada para iniciar con Windows."
+        : "Inicio automático desactivado.";
     }).catch((error) => {
       console.error("Veyra: no se pudieron leer las preferencias de escritorio:", error);
       if (els.desktopPreferenceStatus) els.desktopPreferenceStatus.textContent = `No se pudieron leer las preferencias nativas. Comprueba que Veyra esté actualizada: ${error}`;
       if (els.desktopCloseToTray) els.desktopCloseToTray.disabled = true;
+      if (els.desktopStartWithWindows) els.desktopStartWithWindows.disabled = true;
+      if (els.desktopStartMinimized) els.desktopStartMinimized.disabled = true;
     });
     els.desktopCloseToTray?.addEventListener("change", async () => {
       els.desktopCloseToTray.disabled = true;
@@ -794,6 +991,30 @@ function setupSettingsDrawer() {
         els.desktopCloseToTray.checked = !els.desktopCloseToTray.checked;
         els.desktopPreferenceStatus.textContent = `No se pudo guardar la preferencia: ${error}`;
       } finally { els.desktopCloseToTray.disabled = false; }
+    });
+    els.desktopStartWithWindows?.addEventListener("change", async () => {
+      els.desktopStartWithWindows.disabled = true;
+      try {
+        const preferences = await nativeInvoke("set_start_with_windows", { enabled: els.desktopStartWithWindows.checked });
+        els.desktopStartWithWindows.checked = Boolean(preferences?.startWithWindows);
+        if (els.desktopStartupStatus) els.desktopStartupStatus.textContent = els.desktopStartWithWindows.checked ? "Veyra iniciará automáticamente al iniciar sesión en Windows." : "Inicio automático desactivado.";
+      } catch (error) {
+        els.desktopStartWithWindows.checked = !els.desktopStartWithWindows.checked;
+        if (els.desktopStartupStatus) els.desktopStartupStatus.textContent = `No se pudo cambiar el inicio automático: ${error}`;
+      } finally { els.desktopStartWithWindows.disabled = false; }
+    });
+    els.desktopStartMinimized?.addEventListener("change", async () => {
+      els.desktopStartMinimized.disabled = true;
+      try {
+        const preferences = await nativeInvoke("set_start_minimized", { enabled: els.desktopStartMinimized.checked });
+        els.desktopStartMinimized.checked = Boolean(preferences?.startMinimized);
+        if (els.desktopStartupStatus) els.desktopStartupStatus.textContent = els.desktopStartMinimized.checked
+          ? "Veyra se abrirá oculta en la bandeja. Necesitas mantener visible el icono de Veyra para restaurarla."
+          : "Veyra se abrirá mostrando la pantalla de inicio.";
+      } catch (error) {
+        els.desktopStartMinimized.checked = !els.desktopStartMinimized.checked;
+        if (els.desktopStartupStatus) els.desktopStartupStatus.textContent = `No se pudo guardar la preferencia: ${error}`;
+      } finally { els.desktopStartMinimized.disabled = false; }
     });
   } else if (els.desktopCloseToTray) {
     els.desktopCloseToTray.disabled = true;
@@ -891,73 +1112,107 @@ async function apiFetch(path, options = {}) {
   }
 }
 
-function connectWebSocket() {
-  const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  const ws = new WebSocket(`${proto}//${location.host}/ws`);
-  state.ws = ws;
+let wsReconnectTimer = 0;
+let wsReconnectAttempt = 0;
+let wsExpectedClose = false;
+const notifiedJobIds = new Set();
 
+function applyQueueSnapshot(snapshot) {
+  if (!snapshot || !Array.isArray(snapshot.jobs)) return;
+  state.jobs = snapshot.jobs;
+  state.queuePaused = Boolean(snapshot.paused);
+  renderQueue();
+  renderHomeLiveStrip();
+  renderHomeDashboard();
+}
+
+async function loadQueueSnapshot() {
+  try { applyQueueSnapshot(await apiFetch("/api/queue", { timeoutMs: 12000 })); }
+  catch (error) { console.warn("Veyra: no se pudo obtener la cola inicial:", error); }
+}
+
+function connectWebSocket() {
+  if (wsExpectedClose || (state.ws && [WebSocket.CONNECTING, WebSocket.OPEN].includes(state.ws.readyState))) return;
+  if (wsReconnectTimer) { window.clearTimeout(wsReconnectTimer); wsReconnectTimer = 0; }
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  let ws;
+  try { ws = new WebSocket(`${proto}//${location.host}/ws`); }
+  catch (error) { scheduleWebSocketReconnect(); return; }
+  state.ws = ws;
   els.wsBadge.className = "ws-dot is-connecting";
   els.wsBadge.title = "Conectando…";
   els.wsLabel.textContent = "Conectando…";
 
   ws.addEventListener("open", () => {
+    wsReconnectAttempt = 0;
     els.wsBadge.className = "ws-dot is-online";
     els.wsBadge.title = "Conectado en vivo";
     els.wsLabel.textContent = "Conectado";
   });
-
   ws.addEventListener("message", (event) => {
     try {
       const msg = JSON.parse(event.data);
-      if (msg.type === "snapshot") {
-        state.jobs = msg.jobs ?? [];
-        state.queuePaused = Boolean(msg.paused);
-        renderQueue();
-        renderHomeLiveStrip();
-        renderHomeDashboard();
-      } else if (msg.type === "job_update") {
+      if (msg.type === "snapshot") applyQueueSnapshot(msg);
+      else if (msg.type === "job_update" && msg.job) {
         const idx = state.jobs.findIndex((j) => j.id === msg.job.id);
         if (idx >= 0) state.jobs[idx] = msg.job;
         else state.jobs.unshift(msg.job);
-        renderQueue();
-        renderHomeLiveStrip();
-        renderHomeDashboard();
+        renderQueue(); renderHomeLiveStrip(); renderHomeDashboard();
         if (msg.job.status === "completed") {
           if (localStorage.getItem("veyra-auto-refresh-library") !== "false") void loadLibrary();
-          maybeNotifyCompletion(msg.job);
+          if (!notifiedJobIds.has(msg.job.id)) { notifiedJobIds.add(msg.job.id); maybeNotifyCompletion(msg.job); }
         }
       } else if (msg.type === "queue_state") {
-        state.queuePaused = Boolean(msg.paused);
-        updateQueueToolbar();
-      } else if (msg.type === "log") {
-        appendConsoleLine(msg.line, msg.level);
-      }
-    } catch {
-      // Ignore malformed WS message
-    }
+        state.queuePaused = Boolean(msg.paused); updateQueueToolbar();
+      } else if (msg.type === "log") appendConsoleLine(msg.line, msg.level);
+    } catch (error) { console.debug("Veyra: evento WebSocket ignorado:", error); }
   });
-
   ws.addEventListener("close", () => {
+    if (state.ws === ws) state.ws = null;
     els.wsBadge.className = "ws-dot is-offline";
-    els.wsBadge.title = "Reconectando…";
+    els.wsBadge.title = "Sin conexión en vivo";
     els.wsLabel.textContent = "Reconectando…";
-    setTimeout(connectWebSocket, 2500);
+    scheduleWebSocketReconnect();
   });
+  ws.addEventListener("error", () => { try { ws.close(); } catch {} });
 }
+
+function scheduleWebSocketReconnect() {
+  if (wsExpectedClose || wsReconnectTimer || document.visibilityState === "hidden") return;
+  wsReconnectAttempt = Math.min(wsReconnectAttempt + 1, 8);
+  const delay = Math.min(30000, 1000 * (2 ** (wsReconnectAttempt - 1)));
+  wsReconnectTimer = window.setTimeout(() => { wsReconnectTimer = 0; connectWebSocket(); }, delay);
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && (!state.ws || state.ws.readyState === WebSocket.CLOSED)) connectWebSocket();
+});
+window.addEventListener("beforeunload", () => {
+  wsExpectedClose = true;
+  if (wsReconnectTimer) window.clearTimeout(wsReconnectTimer);
+  try { state.ws?.close(); } catch {}
+});
 
 // ---------------- Rendering ----------------
 function renderProfiles() {
   const icons = {
     video_1080p60: "🎬",
-    video_720p60: "⚡",
     music_mp3: "🎵",
     music_flac: "💎",
     music_m4a: "🎧",
     music_opus: "🔊",
   };
 
+  const audioSource = Boolean(state.inspected && (state.inspected.audioOnly || state.inspected.isMusic));
+  const strip = els.profilesGrid.closest(".strip-row");
+  const savedTools = document.querySelector(".saved-profile-tools");
+  strip?.classList.toggle("hidden", !audioSource);
+  savedTools?.classList.toggle("hidden", !audioSource);
+  els.optResolution.value = "best";
+  if (!audioSource) state.selectedProfile = "video_1080p60";
   els.profilesGrid.replaceChildren();
-  for (const profile of state.profiles) {
+  const visibleProfiles = state.profiles.filter((profile) => audioSource ? profile.kind === "audio" : false);
+  for (const profile of visibleProfiles) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = `profile-pill${state.selectedProfile === profile.id ? " is-selected" : ""}`;
@@ -968,8 +1223,6 @@ function renderProfiles() {
 
     btn.addEventListener("click", () => {
       state.selectedProfile = profile.id;
-      if (profile.id === "video_720p60") els.optResolution.value = "720p60";
-      else if (profile.id === "video_1080p60") els.optResolution.value = "1080p60";
       renderProfiles();
       updateActionLabels();
     });
@@ -995,7 +1248,8 @@ function getCurrentDownloadPreset() {
 function applyDownloadPreset(preset) {
   const validProfile = state.profiles.some((profile) => profile.id === preset.profile);
   if (validProfile) state.selectedProfile = preset.profile;
-  if (["1080p60", "720p60", "480p", "best"].includes(preset.resolution)) els.optResolution.value = preset.resolution;
+  // Old saved presets remain importable, but video quality is always extractor-selected.
+  els.optResolution.value = "best";
   els.optMetadata.checked = Boolean(preset.metadata);
   els.optOrganize.checked = Boolean(preset.organize);
   els.optArchive.checked = Boolean(preset.archive);
@@ -1075,8 +1329,8 @@ function updateActionLabels() {
     const count = state.selectedEntryIndexes.size;
     els.previewDownloadBtn.disabled = count === 0;
     els.previewDownloadLabel.textContent = count > 0
-      ? `descargar ${count} pista(s) (${label}${suffix})`
-      : "selecciona al menos 1 pista";
+      ? `descargar ${count} elemento(s) (${label}${suffix})`
+      : "selecciona al menos 1 elemento";
     els.enqueueBtn.disabled = count === 0;
   } else {
     els.previewDownloadBtn.disabled = false;
@@ -1098,12 +1352,22 @@ function renderPreview() {
   els.previewExtractor.textContent = info.isMusic ? "YouTube Music" : info.extractor;
   els.previewDuration.textContent = info.duration
     ? formatDuration(info.duration)
-    : (info.isPlaylist ? `${info.entryCount} pistas` : "auto");
-  els.previewKind.textContent = info.isPlaylist ? "Playlist" : "Individual";
+    : (info.isPlaylist ? `${info.entryCount} elementos` : "auto");
+  els.previewKind.textContent = info.downloadEngine === "gallery-dl"
+    ? `Publicación completa · ${info.entryCount} medios`
+    : info.downloadEngine === "direct-media"
+    ? `Medio directo · ${info.entryCount} archivo(s)`
+    : info.isPlaylist ? "Playlist" : "Individual";
   els.previewTitle.textContent = info.title;
   els.previewUploader.textContent = info.uploader;
+  if (info.compatibilityWarning) {
+    els.inspectFeedback.textContent = info.compatibilityWarning;
+    els.inspectFeedback.classList.remove("hidden");
+  }
 
-  if (info.isPlaylist && info.entries.length > 0) {
+  if (info.downloadEngine === "gallery-dl") {
+    els.playlistBox.classList.add("hidden");
+  } else if (info.isPlaylist && info.entries.length > 0) {
     els.playlistBox.classList.remove("hidden");
     renderPlaylistEntries();
   } else {
@@ -1119,8 +1383,8 @@ function renderPlaylistEntries() {
   const query = els.playlistFilter.value.trim().toLowerCase();
   const filtered = info.entries.filter((e) => !query || e.title.toLowerCase().includes(query));
 
-  els.playlistCountLabel.textContent = `${info.entries.length} pistas`;
-  els.playlistSelectedLabel.textContent = `${state.selectedEntryIndexes.size} seleccionadas`;
+  els.playlistCountLabel.textContent = `${info.entries.length} elementos`;
+  els.playlistSelectedLabel.textContent = `${state.selectedEntryIndexes.size} seleccionados`;
 
   els.playlistEntries.replaceChildren();
   for (const entry of filtered) {
@@ -1218,8 +1482,12 @@ function renderHomeLiveStrip() {
     right.className = "toolbar-actions";
 
     if (job.status === "completed" && job.outputFile) {
-      const isAudio = /\.(mp3|flac|m4a|opus|aac|ogg|wav)$/i.test(job.outputFile);
-      right.append(makeMiniBtn("▶", () => openPlayer(job.title, job.outputFile, isAudio ? "audio" : "video")));
+      const isAudio = /\.(mp3|flac|m4a|m4b|opus|aac|ogg|oga|wav|aiff|aif|wma|amr|ape|wv|tta|ac3|eac3|dts|caf|au|ra)$/i.test(job.outputFile);
+      const isImage = /\.(jpg|jpeg|jfif|png|webp|gif|bmp|tif|tiff|heic|heif|avif|jxl)$/i.test(job.outputFile);
+      const preview = isImage
+        ? makeMiniBtn("▧", () => window.open(`/api/files/stream?file=${encodeURIComponent(job.outputFile)}`, "_blank", "noopener"))
+        : makeMiniBtn("▶", () => openPlayer(job.title, job.outputFile, isAudio ? "audio" : "video"));
+      right.append(preview);
       const dl = document.createElement("a");
       dl.className = "btn-mini";
       dl.href = `/api/files/download?file=${encodeURIComponent(job.outputFile)}`;
@@ -1384,7 +1652,11 @@ function renderQueue() {
     const sub = document.createElement("div");
     sub.className = "job-sub";
     const profileObj = state.profiles.find((p) => p.id === job.options?.profile);
-    const taskLabel = job.taskType === "video_compression"
+    const taskLabel = job.taskType === "direct_media_download"
+      ? `🌐 Medio directo · ${job.extension || "archivo"}`
+      : job.taskType === "gallery_download"
+      ? "🖼 Publicación / carrusel"
+      : job.taskType === "video_compression"
       ? `🎬 Compresión · ${job.compressionOptions?.profile || "balanced"}`
       : job.taskType === "studio_operation"
       ? `🛠 Studio · ${job.studioOperation || "operación"}`
@@ -1479,15 +1751,16 @@ function renderQueue() {
         ));
       }
       if (job.outputFile) {
-        const isAudio = /\.(mp3|flac|m4a|opus|aac|ogg|wav)$/i.test(job.outputFile);
+        const isAudio = /\.(mp3|flac|m4a|m4b|opus|aac|ogg|oga|wav|aiff|aif|wma|amr|ape|wv|tta|ac3|eac3|dts|caf|au|ra)$/i.test(job.outputFile);
+        const isImage = /\.(jpg|jpeg|jfif|png|webp|gif|bmp|tif|tiff|heic|heif|avif|jxl)$/i.test(job.outputFile);
         const dlLink = document.createElement("a");
         dlLink.className = "btn-mini";
         dlLink.href = `/api/files/download?file=${encodeURIComponent(job.outputFile)}`;
         dlLink.textContent = "⬇ individual";
-        actions.append(
-          makeMiniBtn("▶ reproducir", () => openPlayer(job.title, job.outputFile, isAudio ? "audio" : "video")),
-          dlLink,
-        );
+        const previewAction = isImage
+          ? makeMiniBtn("▧ ver imagen", () => window.open(`/api/files/stream?file=${encodeURIComponent(job.outputFile)}`, "_blank", "noopener"))
+          : makeMiniBtn("▶ reproducir", () => openPlayer(job.title, job.outputFile, isAudio ? "audio" : "video"));
+        actions.append(previewAction, dlLink);
       }
       if (job.sourceFile && job.outputFile && ["studio_operation", "video_compression", "workflow"].includes(job.taskType)) {
         if (!job.outputDecision) {
@@ -1836,11 +2109,13 @@ async function inspectCurrentUrl() {
     });
     state.inspected = result;
     state.selectedEntryIndexes = new Set(result.entries.map((e) => e.index));
-    if (result.isMusic && !state.selectedProfile.startsWith("music_")) {
+    if ((result.isMusic || result.audioOnly) && !state.selectedProfile.startsWith("music_")) {
       state.selectedProfile = "music_mp3";
       els.optOrganize.checked = true;
-      renderProfiles();
     }
+    if (!result.isMusic && !result.audioOnly) state.selectedProfile = "video_1080p60";
+    els.optResolution.value = "best";
+    renderProfiles();
     renderPreview();
   } catch (err) {
     state.inspected = null;
@@ -1862,8 +2137,8 @@ async function enqueueCurrent() {
   els.inspectFeedback.classList.add("hidden");
 
   const options = {
-    profile: state.selectedProfile,
-    resolutionCap: els.optResolution.value,
+    profile: (state.inspected?.audioOnly || state.inspected?.isMusic) ? state.selectedProfile : "video_1080p60",
+    resolutionCap: "best",
     clipStart: els.optClipStart.value.trim(),
     clipEnd: els.optClipEnd.value.trim(),
     sponsorBlock: els.optSponsorblock.checked,
@@ -1879,7 +2154,26 @@ async function enqueueCurrent() {
   };
 
   let items = [];
-  if (state.inspected?.isPlaylist && state.inspected.entries.length > 0) {
+  if (state.inspected?.downloadEngine === "gallery-dl") {
+    items = [{
+      url: rawUrl,
+      title: state.inspected?.title || rawUrl,
+      extractor: "gallery-dl",
+      engine: "gallery-dl",
+    }];
+  } else if (state.inspected?.downloadEngine === "direct-media" && state.inspected.entries.length > 0) {
+    items = state.inspected.entries
+      .filter((entry) => state.selectedEntryIndexes.has(entry.index))
+      .map((entry) => ({
+        url: entry.url,
+        title: entry.title,
+        extractor: state.inspected.extractor,
+        engine: "direct-media",
+        extension: entry.extension,
+        mediaKind: entry.mediaKind,
+        referer: state.inspected.url,
+      }));
+  } else if (state.inspected?.isPlaylist && state.inspected.entries.length > 0) {
     items = state.inspected.entries
       .filter((e) => state.selectedEntryIndexes.has(e.index))
       .map((e) => ({
@@ -1955,8 +2249,8 @@ async function loadAppInfo() {
   els.setDownloadsDir.title = "La carpeta se cambia localmente en data/settings.json con Veyra cerrado.";
   els.setConcurrent.value = String(info.settings.maxConcurrent);
   els.setDownloadRate.value = info.settings.downloadRateLimit || "";
-  els.setDefaultRes.value = info.settings.defaultResolutionCap || "1080p60";
-  els.optResolution.value = info.settings.defaultResolutionCap || "1080p60";
+  els.setDefaultRes.value = "best";
+  els.optResolution.value = "best";
   els.setCookiesBrowser.value = info.settings.cookiesBrowser;
   els.setCookiesFile.value = info.settings.cookiesFilePath || "";
   els.cookiesFileRow.classList.toggle("hidden", info.settings.cookiesBrowser !== "file");
@@ -1994,44 +2288,48 @@ async function loadAppInfo() {
     els.tgTabDot.classList.add("is-error");
   }
 
-  els.engineVersions.textContent = `yt-dlp ${info.engines.ytDlp} • FFmpeg ${info.engines.ffmpeg}`;
+  els.engineVersions.textContent = `yt-dlp ${info.engines.ytDlp} • FFmpeg ${info.engines.ffmpeg} • gallery-dl ${info.engines.galleryDl || "opcional"}`;
 
   renderProfiles();
   updateActionLabels();
 }
 
+let libraryRequestId = 0;
+let libraryRequestController = null;
 async function loadLibrary() {
+  const requestId = ++libraryRequestId;
+  libraryRequestController?.abort();
+  const controller = new AbortController();
+  libraryRequestController = controller;
   try {
-    const data = await apiFetch("/api/files", { timeoutMs: 60000 });
-    state.files = data.files ?? [];
-    renderLibrary();
-    renderStudioFileOptions();
-    renderHomeDashboard();
+    const data = await apiFetch("/api/files", { timeoutMs: 60000, signal: controller.signal });
+    if (requestId !== libraryRequestId) return false;
+    state.files = Array.isArray(data.files) ? data.files : [];
+    renderLibrary(); renderStudioFileOptions(); renderHomeDashboard();
     return true;
   } catch (error) {
+    if (controller.signal.aborted || requestId !== libraryRequestId) return false;
     const message = error instanceof Error ? error.message : String(error);
-    if (!state.files.length && els.studioFile) {
-      els.studioFile.replaceChildren(new Option("No se pudo cargar la biblioteca. Vuelve a entrar o reintenta.", ""));
-    }
-    if (["studio", "library"].includes(state.activeView)) {
-      showToast(`Biblioteca no disponible: ${message}`, "error", 6500);
-    }
+    if (!state.files.length && els.studioFile) els.studioFile.replaceChildren(new Option("No se pudo cargar la biblioteca. Vuelve a entrar o reintenta.", ""));
+    if (["studio", "library"].includes(state.activeView)) showToast(`Biblioteca no disponible: ${message}`, "error", 6500);
     console.warn("Veyra: no se pudo actualizar la biblioteca:", error);
     return false;
+  } finally {
+    if (requestId === libraryRequestId) libraryRequestController = null;
   }
 }
 
 
 function maybeNotifyCompletion(job) {
-  if (!els.notifyOnComplete.checked || !("Notification" in window) || Notification.permission !== "granted") return;
-  try {
-    new Notification("Veyra", {
-      body: `${job.title || "Descarga"} terminó correctamente.`,
-      icon: "/icon.svg",
-    });
-  } catch {
-    // Las notificaciones del navegador pueden no estar disponibles en algunos entornos.
+  if (!els.notifyOnComplete.checked) return;
+  const body = `${job.title || "Descarga"} terminó correctamente.`;
+  const nativeNotify = window.__TAURI__?.notification?.sendNotification;
+  if (typeof nativeNotify === "function") {
+    try { nativeNotify({ title: "Veyra", body }); return; } catch (error) { console.debug("Veyra: notificación nativa no disponible:", error); }
   }
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  try { new Notification("Veyra", { body, icon: "/icon.svg" }); }
+  catch { /* algunos entornos bloquean las notificaciones del WebView */ }
 }
 
 async function showMediaDetails(file) {
@@ -2119,14 +2417,17 @@ function updateStudioOperationAvailability() {
   const selected = getSelectedStudioFiles()
     .map((path) => state.files.find((item) => item.relativePath === path))
     .filter(Boolean);
-  const videoOnly = new Set(["to_mp4", "compress_mp4"]);
+  const videoOnly = new Set(["to_mp4", "compress_mp4", "video_to_gif", "to_webm"]);
+  const gifOnly = new Set(["gif_to_mp4"]);
   const imageOnly = new Set(["to_jpg", "to_png", "to_webp"]);
   const allVideo = selected.length > 0 && selected.every((item) => item.kind === "video");
+  const allGif = selected.length > 0 && selected.every((item) => item.ext === ".gif");
   const allImage = selected.length > 0 && selected.every((item) => item.kind === "image");
   const allAudioOrVideo = selected.length > 0 && selected.every((item) => item.kind === "audio" || item.kind === "video");
   for (const option of els.studioOperation.options) {
     if (!option.value || !selected.length) { option.disabled = false; continue; }
     if (videoOnly.has(option.value)) option.disabled = !allVideo;
+    else if (gifOnly.has(option.value)) option.disabled = !allGif;
     else if (imageOnly.has(option.value)) option.disabled = !allImage;
     else if (option.value === "thumbnail") option.disabled = !allAudioOrVideo;
     else option.disabled = !allAudioOrVideo;
@@ -2309,13 +2610,22 @@ function scheduleDescription(rule) {
   return `Cada ${rule.intervalMinutes} minutos` ;
 }
 
+let automationsRequestId = 0;
+let automationsRequestController = null;
 async function loadAutomations() {
+  const requestId = ++automationsRequestId;
+  automationsRequestController?.abort();
+  const controller = new AbortController();
+  automationsRequestController = controller;
   try {
-    const data = await apiFetch("/api/automations");
-    state.automations = data.rules || [];
+    const data = await apiFetch("/api/automations", { timeoutMs: 15000, signal: controller.signal });
+    if (requestId !== automationsRequestId || controller.signal.aborted) return;
+    state.automations = Array.isArray(data.rules) ? data.rules : [];
     renderAutomations();
   } catch (error) {
-    els.automationFormStatus.textContent = error instanceof Error ? error.message : String(error);
+    if (!controller.signal.aborted && requestId === automationsRequestId) els.automationFormStatus.textContent = error instanceof Error ? error.message : String(error);
+  } finally {
+    if (requestId === automationsRequestId) automationsRequestController = null;
   }
 }
 
@@ -2391,18 +2701,26 @@ async function createAutomation(event) {
   } finally { button.disabled = false; }
 }
 
+let giphyRequestId = 0;
+let giphyRequestController = null;
 async function loadGiphy(query = "", mode = "search", append = false, category = "") {
-  if (state.giphyLoading) return;
+  // Una nueva categoría/búsqueda sustituye la anterior; la respuesta vieja nunca pisa la nueva.
+  const requestId = ++giphyRequestId;
+  giphyRequestController?.abort();
+  const controller = new AbortController();
+  giphyRequestController = controller;
   if (!append) {
-    state.giphyOffset = 0;
-    state.giphyQuery = query;
-    state.giphyMode = mode;
-    state.giphyCategory = mode === "category" ? category : "";
-    state.giphyResults = [];
+    state.giphyOffset = 0; state.giphyQuery = query; state.giphyMode = mode;
+    state.giphyCategory = mode === "category" ? category : ""; state.giphyResults = [];
     els.giphyGrid.replaceChildren();
   }
+  const requestState = { type: state.giphyType, query: state.giphyQuery, mode: state.giphyMode, category: state.giphyCategory, offset: state.giphyOffset };
   if (state.giphyFavoriteView) {
+    state.giphyLoading = false;
+    giphyRequestController = null;
     els.giphyLoadMore.classList.add("hidden");
+    els.giphyLoadMore.disabled = false;
+    els.giphyLoadMore.textContent = "cargar más";
     await renderGiphyFavorites();
     return;
   }
@@ -2412,34 +2730,34 @@ async function loadGiphy(query = "", mode = "search", append = false, category =
   els.giphyStatus.textContent = append ? "Cargando más resultados…" : "Conectando con GIPHY desde Veyra…";
   els.giphyEmpty.classList.add("hidden");
   try {
-    const config = await apiFetch("/api/giphy/config");
+    const config = await apiFetch("/api/giphy/config", { timeoutMs: 12000, signal: controller.signal });
+    if (requestId !== giphyRequestId || controller.signal.aborted) return;
     if (!config.configured) throw new Error("Añade una clave API de GIPHY en Ajustes → Telegram.");
-    const params = new URLSearchParams({
-      type: state.giphyType,
-      mode: state.giphyMode,
-      offset: String(state.giphyOffset),
-    });
-    if (state.giphyMode === "search") params.set("q", state.giphyQuery);
-    if (state.giphyMode === "category") params.set("category", state.giphyCategory);
-    const result = await apiFetch(`/api/giphy/search?${params.toString()}`);
-    const page = result.data || [];
+    const params = new URLSearchParams({ type: requestState.type, mode: requestState.mode, offset: String(requestState.offset) });
+    if (requestState.mode === "search") params.set("q", requestState.query);
+    if (requestState.mode === "category") params.set("category", requestState.category);
+    const result = await apiFetch(`/api/giphy/search?${params.toString()}`, { timeoutMs: 25000, signal: controller.signal });
+    if (requestId !== giphyRequestId || controller.signal.aborted) return;
+    const page = Array.isArray(result.data) ? result.data : [];
     state.giphyResults = append ? [...state.giphyResults, ...page] : page;
     renderGiphyResults(state.giphyResults);
-    state.giphyOffset += page.length;
+    state.giphyOffset = requestState.offset + page.length;
     const total = Number(result.pagination?.total_count ?? 0);
     const canLoadMore = page.length === 24 && (!total || state.giphyOffset < total);
     els.giphyLoadMore.classList.toggle("hidden", !canLoadMore);
-    const categoryLabel = state.giphyCategory ? ({ anime: "Anime", anime_reactions: "Anime reactions", anime_memes: "Anime memes", anime_characters: "Personajes anime", anime_scenes: "Escenas anime", gaming: "Gaming", gaming_reactions: "Gaming reactions" })[state.giphyCategory] : "";
-    els.giphyStatus.textContent = `${state.giphyResults.length} resultados${categoryLabel ? ` · ${categoryLabel}` : state.giphyMode === "trending" ? " · tendencias" : " · búsqueda"} · clasificación G · consulta desde el servidor local`;
+    const categoryLabel = requestState.category ? ({ anime: "Anime", anime_reactions: "Anime reactions", anime_memes: "Anime memes", anime_characters: "Personajes anime", anime_scenes: "Escenas anime", gaming: "Gaming", gaming_reactions: "Gaming reactions" })[requestState.category] : "";
+    els.giphyStatus.textContent = `${state.giphyResults.length} resultados${categoryLabel ? ` · ${categoryLabel}` : requestState.mode === "trending" ? " · tendencias" : " · búsqueda"} · clasificación G · consulta desde el servidor local`;
     if (state.giphyResults.length === 0) els.giphyEmpty.classList.remove("hidden");
   } catch (error) {
+    if (controller.signal.aborted || requestId !== giphyRequestId) return;
     els.giphyStatus.textContent = error instanceof Error ? error.message : String(error);
     if (!state.giphyResults.length) els.giphyEmpty.classList.remove("hidden");
     els.giphyLoadMore.classList.add("hidden");
   } finally {
-    state.giphyLoading = false;
-    els.giphyLoadMore.disabled = false;
-    els.giphyLoadMore.textContent = "cargar más";
+    if (requestId === giphyRequestId) {
+      state.giphyLoading = false; giphyRequestController = null;
+      els.giphyLoadMore.disabled = false; els.giphyLoadMore.textContent = "cargar más";
+    }
   }
 }
 
@@ -2544,6 +2862,7 @@ function renderSystemInfo(storage, diagnostics) {
     ["yt-dlp", diagnostics.engines.ytDlp.available, diagnostics.engines.ytDlp.version],
     ["FFmpeg", diagnostics.engines.ffmpeg.available, diagnostics.engines.ffmpeg.version],
     ["FFprobe", diagnostics.engines.ffprobe.available, diagnostics.engines.ffprobe.version],
+    ["gallery-dl (publicaciones y carruseles)", diagnostics.engines.galleryDl.available, diagnostics.engines.galleryDl.version],
     ["Carpeta de descargas", diagnostics.folders.downloadsWritable, "lectura y escritura"],
     ["Carpeta de datos", diagnostics.folders.dataWritable, "lectura y escritura"],
   ];
@@ -2557,6 +2876,35 @@ function renderSystemInfo(storage, diagnostics) {
     status.textContent = `${ok ? "✓" : "⚠"} ${detail}`;
     row.append(name, status);
     els.diagnosticsList.append(row);
+  }
+  if (diagnostics.storage) {
+    const storageRows = [
+      ["Preferencias", diagnostics.storage.settingsFilePresent],
+      ["Historial de cola", diagnostics.storage.historyFilePresent],
+      ["Automatizaciones", diagnostics.storage.automationsFilePresent],
+      ["Índice de biblioteca", diagnostics.storage.libraryIndexPresent],
+      ["Almacén local de credenciales", diagnostics.storage.secretsFilePresent],
+    ];
+    for (const [label, exists] of storageRows) {
+      const row = document.createElement("div"); row.className = "diagnostic-row";
+      const name = document.createElement("span"); name.textContent = label;
+      const status = document.createElement("strong"); status.className = exists ? "is-good" : "is-neutral";
+      status.textContent = exists ? "✓ disponible" : "— todavía no creado";
+      row.append(name, status); els.diagnosticsList.append(row);
+    }
+    if (diagnostics.storage.backups) {
+      const backupCount = Object.values(diagnostics.storage.backups).filter(Boolean).length;
+      addSystemRow(els.diagnosticsList, "Copias de seguridad", `${backupCount}/5 archivos con .bak`);
+    }
+    if (diagnostics.storage.preservedCorruptFiles > 0) {
+      addSystemRow(els.diagnosticsList, "Archivos preservados para recuperación", String(diagnostics.storage.preservedCorruptFiles));
+    }
+  }
+  if (diagnostics.credentials) {
+    addSystemRow(els.diagnosticsList, "Telegram", diagnostics.credentials.telegramConfigured ? "Credenciales configuradas (valores ocultos)" : "Sin configurar");
+    addSystemRow(els.diagnosticsList, "GIPHY", diagnostics.credentials.giphyConfigured ? "Clave configurada (valor oculto)" : "Sin configurar");
+    addSystemRow(els.diagnosticsList, "Privacidad", diagnostics.localOnly ? "Servicio limitado a este equipo" : "Revisar configuración de red");
+    addSystemRow(els.diagnosticsList, "Protección de credenciales", diagnostics.credentials.encrypted ? "Cifrado" : "Archivo local sin cifrado DPAPI (pendiente 5.0)");
   }
   addSystemRow(els.diagnosticsList, "Entorno", `${diagnostics.runtime} · ${diagnostics.platform}`);
   els.systemStatus.textContent = `Analizado: ${new Date(diagnostics.checkedAt).toLocaleString()}`;
@@ -2594,14 +2942,22 @@ async function scanExactDuplicates() {
   }
 }
 
+let systemInfoRequestId = 0;
+let systemInfoController = null;
 async function loadSystemInfo() {
+  const requestId = ++systemInfoRequestId;
+  systemInfoController?.abort();
+  const controller = new AbortController(); systemInfoController = controller;
   els.systemStatus.textContent = "Analizando almacenamiento y dependencias…";
   try {
-    const [storage, diagnostics] = await Promise.all([apiFetch("/api/storage", { timeoutMs: 60000 }), apiFetch("/api/diagnostics", { timeoutMs: 30000 })]);
-    renderSystemInfo(storage, diagnostics);
+    const [storage, diagnostics] = await Promise.all([
+      apiFetch("/api/storage", { timeoutMs: 60000, signal: controller.signal }),
+      apiFetch("/api/diagnostics", { timeoutMs: 30000, signal: controller.signal }),
+    ]);
+    if (requestId === systemInfoRequestId) renderSystemInfo(storage, diagnostics);
   } catch (error) {
-    els.systemStatus.textContent = error instanceof Error ? error.message : String(error);
-  }
+    if (!controller.signal.aborted && requestId === systemInfoRequestId) els.systemStatus.textContent = error instanceof Error ? error.message : String(error);
+  } finally { if (requestId === systemInfoRequestId) systemInfoController = null; }
 }
 
 async function loadLocalPreferences() {
@@ -2660,8 +3016,16 @@ function switchView(view) {
     console.warn(`Veyra: se ignoró una sección desconocida: ${view}`);
     return;
   }
+  if (!isWorkspaceViewVisible(view)) {
+    showToast("Esta sección está oculta en Mi espacio. Puedes volver a activarla desde Configuración.", "info", 4500);
+    return;
+  }
 
   state.activeView = view;
+  if (view !== "giphy" && giphyRequestController) { giphyRequestController.abort(); giphyRequestController = null; state.giphyLoading = false; }
+  if (view !== "system" && systemInfoController) { systemInfoController.abort(); systemInfoController = null; }
+  if (!(["library", "studio"].includes(view)) && libraryRequestController) { libraryRequestController.abort(); libraryRequestController = null; }
+  if (view !== "automation" && automationsRequestController) { automationsRequestController.abort(); automationsRequestController = null; }
   if (view !== "settings" && WORKSPACE_VIEWS.has(view) && workspacePreferences.rememberLastView) {
     try { localStorage.setItem("veyra-last-view", view); } catch (error) { console.warn("No se pudo recordar la última sección:", error); }
   }
@@ -2884,6 +3248,12 @@ function wireEvents() {
   });
 
   document.addEventListener("keydown", (event) => {
+    // Atajo coherente con aplicaciones de escritorio: Ctrl+, abre Mi espacio.
+    if ((event.ctrlKey || event.metaKey) && (event.key === "," || event.code === "Comma")) {
+      event.preventDefault();
+      els.navSettings?.click();
+      return;
+    }
     // Ctrl+Shift+R pide reinicio completo; Ctrl+R solo refresca la interfaz.
     if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "r") {
       event.preventDefault();
@@ -3214,8 +3584,9 @@ async function bootstrapSession() {
   });
   // Si la vista inicial ya lanzó su propia carga, no duplicamos la petición.
   const libraryTask = ["library", "studio"].includes(state.activeView) ? Promise.resolve() : loadLibrary();
+  const queueTask = loadQueueSnapshot();
   updateAutomationScheduleFields();
-  await Promise.allSettled([infoTask, libraryTask]);
+  await Promise.allSettled([infoTask, libraryTask, queueTask]);
 }
 
 // La interfaz debe seguir siendo navegable aunque una preferencia local o

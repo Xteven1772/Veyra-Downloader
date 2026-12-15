@@ -1,34 +1,39 @@
-# Guía de seguridad — Veyra Studio 2.2.0
+# Guía de seguridad — Veyra 4.9.0
 
-## Modelo de uso
+## Modelo local
 
-Veyra Studio funciona exclusivamente en el mismo equipo. El servidor enlaza `127.0.0.1`; no utiliza `0.0.0.0`, no publica URL de red local y no genera QR para otros dispositivos.
+- El servidor Deno enlaza exclusivamente `127.0.0.1`; no escucha en `0.0.0.0` ni expone la interfaz a la LAN.
+- Se validan `Host`, `Origin`, `Referer` y `Sec-Fetch-Site` para reducir solicitudes cross-origin y DNS rebinding.
+- La API de archivos limita rutas al directorio de descargas y resuelve rutas reales para rechazar traversal y symlinks que escapen de la carpeta autorizada.
+- La carpeta `data/` no se puede descargar a través de la API de biblioteca/archivos. Los archivos `.env` también están bloqueados.
+- Las respuestas de ajustes y diagnóstico no incluyen valores de tokens ni claves.
+- GIPHY y Telegram se consultan desde el backend; las claves no se exponen al JavaScript del cliente.
+- Los permisos Tauri remotos se limitan a `http://127.0.0.1:8765/**` y `http://localhost:8765/**`, y no incluyen acceso al plugin shell.
+- Antes de adoptar o finalizar un servidor que ya ocupa el puerto 8765, Tauri verifica que la respuesta de salud identifique Veyra, el PID que escucha y la ruta canónica del proyecto.
 
-Telegram es una integración separada: solo interactúa con los IDs configurados en `telegramAllowedIds`.
+## Credenciales y datos
 
-## Protecciones activas
+- `.env` conserva prioridad sobre la configuración local.
+- Las credenciales migradas se guardan separadas en `data/secrets.json`; `data/settings.json` ya no contiene tokens al finalizar la migración.
+- **Limitación importante:** `data/secrets.json` está en texto JSON local, no cifrado mediante DPAPI. En Windows hereda los permisos ACL de la carpeta padre. Mantén el proyecto dentro de una carpeta privada de tu usuario y no compartas `data/`, `.env` ni sus respaldos.
+- Los perfiles de Mi espacio exportan apariencia y distribución; nunca exportan credenciales ni la ilustración personalizada (esta permanece en el almacenamiento local de la instalación).
+- Ajustes, historial, automatizaciones e índice de biblioteca utilizan reemplazos temporales y copias `.bak`. Si un archivo JSON está dañado y la copia tampoco es válida, el original se conserva con sufijo `.corrupt-*` y se informa del problema; no se restablece silenciosamente.
+- El historial tiene un máximo de 200 elementos; las automatizaciones hasta 100 reglas.
 
-- Allowlist estricta de `Host` para `localhost:PUERTO` y `127.0.0.1:PUERTO`.
-- Validación de `Origin`, `Referer` y `Sec-Fetch-Site`.
-- Content Security Policy y cabeceras anti-framing/MIME sniffing.
-- Límites de tamaño declarados para peticiones HTTP.
-- Bloqueo de `downloadsDir`, puerto y PIN en el API de ajustes.
-- Validación de rutas canónicas y enlaces simbólicos para lecturas y salidas multimedia.
-- Secretos omitidos de las respuestas de ajustes.
-- Clave GIPHY utilizada desde el backend, no desde el navegador.
-- Permisos de directorio/archivo restringidos en sistemas POSIX.
+## Límites del modo local
 
-## Uso de forma segura
+Localhost no equivale a aislamiento frente a otros procesos del mismo usuario. Otro proceso local con los mismos permisos puede conectarse al puerto. No se proporciona autenticación web/PIN activa en este modo.
 
-1. Abre Veyra con `iniciar.bat` y utiliza `http://127.0.0.1:8765`.
-2. No configures reenvío de puertos del router hacia el puerto de Veyra.
-3. No uses túneles públicos ni proxies inversos para exponer el servidor.
-4. No compartas el token de Telegram, GIPHY key, cookies o `data/settings.json`.
-5. Configura únicamente tu ID de Telegram en `telegramAllowedIds`.
-6. Mantén el proyecto y `data/` en una carpeta privada de tu cuenta de Windows.
+YouTube y otros sitios de origen, GIPHY y Telegram requieren Internet cuando se usan. El procesamiento de archivos descargados, la cola, las anotaciones y la configuración permanecen locales.
 
-## Qué no cubre el modo local
+## Recomendaciones
 
-No hay PIN ni autenticación web en localhost. Cualquier otro proceso que ya se ejecute bajo tu cuenta de Windows puede conectarse al puerto local. El modo local protege frente a acceso desde otros equipos y peticiones web de otros orígenes, pero no frente a malware o procesos locales maliciosos con los mismos permisos.
+1. No configures reenvío de puertos del router hacia Veyra.
+2. No expongas el backend con túneles o proxies públicos.
+3. No compartas `.env`, `data/secrets.json`, sus `.bak`, cookies del navegador o logs sin revisarlos.
+4. Mantén `data/` y el proyecto bajo una cuenta de Windows con permisos privados.
+5. Guarda una copia de seguridad externa de `data/` y `downloads/` antes de actualizaciones grandes.
 
-En Windows, los permisos se heredan de la carpeta contenedora. La app no cambia automáticamente las ACL. En Linux/macOS, `data/` se restringe a `0700` y `settings.json` a `0600` cuando el sistema lo permite.
+## Pendiente para 5.0
+
+DPAPI/Windows Credential Manager para credenciales, actualizador firmado, instalador, notificaciones nativas con identidad de Veyra y pruebas de instalación/actualización en Windows limpio. La línea 4.9.0 no se presenta como instalador ni como cifrado de secretos.

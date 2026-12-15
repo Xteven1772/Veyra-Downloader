@@ -44,13 +44,21 @@ function makeDummyJob(overrides: Partial<QueueJob> = {}): QueueJob {
   };
 }
 
-Deno.test("buildYtDlpArgs enforces 1080p 60fps cap for video_1080p60", () => {
+Deno.test("buildYtDlpArgs chooses the best format offered by each extractor automatically", () => {
   const args = buildYtDlpArgs(makeDummyJob(), DEFAULT_SETTINGS);
   const fIdx = args.indexOf("-f");
   assert.ok(fIdx !== -1);
-  assert.ok(args[fIdx + 1].includes("height<=1080"));
-  assert.ok(args[fIdx + 1].includes("fps<=60"));
-  assert.ok(args.includes("mp4"));
+  assert.equal(args[fIdx + 1], "bestvideo*+bestaudio/best");
+  assert.ok(!args.some((arg) => /height<=|fps<=/.test(arg)));
+  assert.ok(!args.includes("--merge-output-format"));
+});
+
+Deno.test("legacy 720p profile no longer imposes an artificial video quality cap", () => {
+  const job = makeDummyJob({ options: { ...makeDummyJob().options, profile: "video_720p60", resolutionCap: "720p60" } });
+  const args = buildYtDlpArgs(job, DEFAULT_SETTINGS);
+  const fIdx = args.indexOf("-f");
+  assert.equal(args[fIdx + 1], "bestvideo*+bestaudio/best");
+  assert.ok(!args.some((arg) => /height<=720|fps<=60/.test(arg)));
 });
 
 Deno.test("buildYtDlpArgs builds FLAC lossless music profile with 1:1 square cover", () => {

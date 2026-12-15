@@ -1,0 +1,27 @@
+VEYRA 4.9.0 — CONSOLIDACIÓN LOCAL
+
+APLICACIÓN
+1. Cierra Veyra por completo.
+2. Extrae este paquete en la carpeta principal del proyecto.
+3. Reemplaza los archivos siguiendo sus rutas relativas.
+4. No borres ni reemplaces .env, data/, downloads/ ni tu biblioteca.
+5. Ejecuta iniciar-veyra.vbs.
+
+PRIMER ARRANQUE
+La primera compilación de los cambios nativos puede tardar. Las siguientes aperturas deben reutilizar Cargo incremental. Revisa logs/desktop-launch.log, logs/cargo-build.stderr.log y logs/veyra-backend.log si algo falla.
+
+PRUEBAS
+Desde PowerShell, en la raíz del proyecto:
+  deno task check
+  deno task test
+
+COMPONENTES
+Deno 2.x, Rust/Cargo y WebView2 son requisitos de desarrollo. yt-dlp, FFmpeg y FFprobe son necesarios para descargas/procesamiento. GIPHY y Telegram usan servicios externos y requieren Internet si están activados.
+
+DATOS Y CREDENCIALES
+No compartas .env, data/secrets.json ni sus respaldos. secrets.json se guarda localmente separado de settings.json, pero no está cifrado con DPAPI en 4.9.0. Mantén la carpeta bajo permisos privados de tu usuario.
+
+VALIDACIÓN
+El parche contiene verificaciones estáticas; la compilación y las pruebas de Deno/Rust/Tauri deben ejecutarse en Windows. 4.9.0 no es todavía el instalador final.
+
+VEYRA 5.0 QUEDA RESERVADA PARA EL INSTALADOR, EMPAQUETADO, DPAPI Y ACTUALIZACIONES FIRMADAS.

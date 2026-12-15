@@ -1,0 +1,10 @@
+VEYRA 4.9.1 — VISUAL REFINEMENT
+
+1. Cierra Veyra.
+2. Copia public/redesign.css y public/index.html a las mismas rutas de tu carpeta principal.
+3. Reemplaza los archivos existentes.
+4. Abre Veyra normalmente.
+
+No reemplaces .env, data/, downloads/ ni archivos de configuración.
+
+Esta actualización es visual: no cambia los motores multimedia ni el backend.

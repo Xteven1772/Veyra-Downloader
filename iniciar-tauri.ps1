@@ -8,7 +8,7 @@ $buildStdout = Join-Path $logDir 'cargo-build.stdout.log'
 $buildStderr = Join-Path $logDir 'cargo-build.stderr.log'
 
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
-Add-Content -LiteralPath $log -Value "`r`n==== Inicio Veyra 4.3.2 $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') ===="
+Add-Content -LiteralPath $log -Value "`r`n==== Inicio Veyra 4.9.3 $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') ===="
 
 try {
     $cargoCommand = Get-Command cargo.exe -ErrorAction SilentlyContinue
@@ -23,6 +23,7 @@ try {
     $inputPaths = @(
         (Join-Path $root 'src-tauri\src'),
         (Join-Path $root 'src-tauri\capabilities'),
+        (Join-Path $root 'src-tauri\permissions'),
         (Join-Path $root 'src-tauri\Cargo.toml'),
         (Join-Path $root 'src-tauri\Cargo.lock'),
         (Join-Path $root 'src-tauri\tauri.conf.json'),

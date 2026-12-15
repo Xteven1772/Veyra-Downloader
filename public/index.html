@@ -4,11 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#a66be8" />
-  <title>Veyra 4.5.1 — Your media, your universe</title>
+  <title>Veyra 4.9.3 — Your media, your universe</title>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="/icon.svg" />
-  <link rel="stylesheet" href="/styles.css" />
-  <link rel="stylesheet" href="/redesign.css" />
+  <link rel="stylesheet" href="/styles.css?v=4.9.3" />
+  <link rel="stylesheet" href="/redesign.css?v=4.9.3" />
 </head>
 <body>
   <canvas id="matrix-canvas" aria-hidden="true"></canvas>
@@ -64,7 +64,7 @@
 
       <div class="sidebar-bottom">
         <span class="sidebar-bottom-mark"><span class="ws-dot is-online"></span> espacio privado</span>
-        <span class="sidebar-version">VEYRA · 4.5.1</span>
+        <span class="sidebar-version">VEYRA · 4.9.3</span>
       </div>
 
       <div class="nav-tools">
@@ -154,7 +154,7 @@
             </button>
           </div>
         </form>
-        <p class="quick-capture-hint">Pega un enlace y elige el formato de salida. <span class="hint-divider">·</span> Atajo <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>D</kbd> para capturar un enlace · también puedes arrastrarlo aquí</p>
+        <p class="quick-capture-hint">Pega un enlace: Veyra detecta automáticamente los medios y la mejor calidad disponible. <span class="hint-divider">·</span> Atajo <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>D</kbd> para capturar un enlace · también puedes arrastrarlo aquí</p>
 
         <div id="inspect-feedback" class="feedback-banner hidden" role="alert"></div>
 
@@ -186,14 +186,10 @@
         <!-- Progressive Disclosure: Opciones Pro -->
         <div id="pro-drawer" class="pro-drawer hidden">
           <div class="pro-grid">
-            <div class="field">
-              <label for="opt-resolution">límite de video</label>
-              <select id="opt-resolution">
-                <option value="1080p60" selected>1080p • 60fps (predeterminado)</option>
-                <option value="720p60">720p • 60fps</option>
-                <option value="480p">480p</option>
-                <option value="best">máxima disponible</option>
-              </select>
+            <input id="opt-resolution" type="hidden" value="best" />
+            <div class="field auto-quality-note">
+              <label>calidad de descarga</label>
+              <p class="muted small-note">Automática · Veyra detecta los formatos reales de cada plataforma y selecciona la mejor combinación disponible.</p>
             </div>
 
             <div class="field">
@@ -455,15 +451,18 @@
           <label for="studio-operation">operación</label>
           <select id="studio-operation">
             <optgroup label="Audio">
-              <option value="extract_mp3">Extraer / convertir a MP3 (VBR alta calidad)</option>
+              <option value="extract_mp3">Extraer audio de vídeo o convertir audio a MP3 (VBR alta calidad)</option>
               <option value="to_flac">Convertir a FLAC</option>
               <option value="to_m4a">Convertir a M4A / AAC 192 kbps</option>
               <option value="to_opus">Convertir a OPUS 160 kbps</option>
               <option value="normalize_mp3">Normalizar volumen y exportar MP3</option>
             </optgroup>
-            <optgroup label="Vídeo">
-              <option value="to_mp4">Convertir a MP4 H.264</option>
+            <optgroup label="Vídeo y GIF">
+              <option value="to_mp4">Convertir vídeo a MP4 H.264</option>
               <option value="compress_mp4">Comprimir vídeo a MP4</option>
+              <option value="video_to_gif">Convertir vídeo a GIF optimizado (paleta FFmpeg)</option>
+              <option value="gif_to_mp4">Convertir GIF animado a MP4</option>
+              <option value="to_webm">Convertir vídeo a WebM</option>
             </optgroup>
             <optgroup label="Utilidades">
               <option value="thumbnail">Extraer miniatura / portada JPG</option>
@@ -515,10 +514,10 @@
           <div class="field"><label for="workflow-presets">plantillas guardadas</label><select id="workflow-presets"><option value="">seleccionar plantilla…</option></select></div>
         </div>
         <div class="workflow-steps-grid">
-          <div class="field"><label for="workflow-step-1">paso 1</label><select id="workflow-step-1" data-workflow-step><option value="">seleccionar…</option><option value="to_mp4">Convertir a MP4 H.264</option><option value="compress_mp4">Comprimir MP4</option><option value="extract_mp3">Extraer / convertir a MP3</option><option value="normalize_mp3">Normalizar MP3</option><option value="to_flac">Convertir a FLAC</option><option value="to_m4a">Convertir a M4A</option><option value="to_opus">Convertir a OPUS</option><option value="thumbnail">Extraer miniatura</option><option value="to_jpg">Convertir a JPG</option><option value="to_png">Convertir a PNG</option><option value="to_webp">Convertir a WebP</option></select></div>
-          <div class="field"><label for="workflow-step-2">paso 2</label><select id="workflow-step-2" data-workflow-step><option value="">seleccionar…</option><option value="to_mp4">Convertir a MP4 H.264</option><option value="compress_mp4">Comprimir MP4</option><option value="extract_mp3">Extraer / convertir a MP3</option><option value="normalize_mp3">Normalizar MP3</option><option value="to_flac">Convertir a FLAC</option><option value="to_m4a">Convertir a M4A</option><option value="to_opus">Convertir a OPUS</option><option value="thumbnail">Extraer miniatura</option><option value="to_jpg">Convertir a JPG</option><option value="to_png">Convertir a PNG</option><option value="to_webp">Convertir a WebP</option></select></div>
-          <div class="field"><label for="workflow-step-3">paso 3 (opcional)</label><select id="workflow-step-3" data-workflow-step><option value="">sin paso adicional</option><option value="to_mp4">Convertir a MP4 H.264</option><option value="compress_mp4">Comprimir MP4</option><option value="extract_mp3">Extraer / convertir a MP3</option><option value="normalize_mp3">Normalizar MP3</option><option value="to_flac">Convertir a FLAC</option><option value="to_m4a">Convertir a M4A</option><option value="to_opus">Convertir a OPUS</option><option value="thumbnail">Extraer miniatura</option><option value="to_jpg">Convertir a JPG</option><option value="to_png">Convertir a PNG</option><option value="to_webp">Convertir a WebP</option></select></div>
-          <div class="field"><label for="workflow-step-4">paso 4 (opcional)</label><select id="workflow-step-4" data-workflow-step><option value="">sin paso adicional</option><option value="to_mp4">Convertir a MP4 H.264</option><option value="compress_mp4">Comprimir MP4</option><option value="extract_mp3">Extraer / convertir a MP3</option><option value="normalize_mp3">Normalizar MP3</option><option value="to_flac">Convertir a FLAC</option><option value="to_m4a">Convertir a M4A</option><option value="to_opus">Convertir a OPUS</option><option value="thumbnail">Extraer miniatura</option><option value="to_jpg">Convertir a JPG</option><option value="to_png">Convertir a PNG</option><option value="to_webp">Convertir a WebP</option></select></div>
+          <div class="field"><label for="workflow-step-1">paso 1</label><select id="workflow-step-1" data-workflow-step><option value="">seleccionar…</option><option value="to_mp4">Convertir a MP4 H.264</option><option value="compress_mp4">Comprimir MP4</option><option value="video_to_gif">Vídeo a GIF optimizado</option><option value="gif_to_mp4">GIF a MP4</option><option value="to_webm">Vídeo a WebM</option><option value="extract_mp3">Extraer / convertir a MP3</option><option value="normalize_mp3">Normalizar MP3</option><option value="to_flac">Convertir a FLAC</option><option value="to_m4a">Convertir a M4A</option><option value="to_opus">Convertir a OPUS</option><option value="thumbnail">Extraer miniatura</option><option value="to_jpg">Convertir a JPG</option><option value="to_png">Convertir a PNG</option><option value="to_webp">Convertir a WebP</option></select></div>
+          <div class="field"><label for="workflow-step-2">paso 2</label><select id="workflow-step-2" data-workflow-step><option value="">seleccionar…</option><option value="to_mp4">Convertir a MP4 H.264</option><option value="compress_mp4">Comprimir MP4</option><option value="video_to_gif">Vídeo a GIF optimizado</option><option value="gif_to_mp4">GIF a MP4</option><option value="to_webm">Vídeo a WebM</option><option value="extract_mp3">Extraer / convertir a MP3</option><option value="normalize_mp3">Normalizar MP3</option><option value="to_flac">Convertir a FLAC</option><option value="to_m4a">Convertir a M4A</option><option value="to_opus">Convertir a OPUS</option><option value="thumbnail">Extraer miniatura</option><option value="to_jpg">Convertir a JPG</option><option value="to_png">Convertir a PNG</option><option value="to_webp">Convertir a WebP</option></select></div>
+          <div class="field"><label for="workflow-step-3">paso 3 (opcional)</label><select id="workflow-step-3" data-workflow-step><option value="">sin paso adicional</option><option value="to_mp4">Convertir a MP4 H.264</option><option value="compress_mp4">Comprimir MP4</option><option value="video_to_gif">Vídeo a GIF optimizado</option><option value="gif_to_mp4">GIF a MP4</option><option value="to_webm">Vídeo a WebM</option><option value="extract_mp3">Extraer / convertir a MP3</option><option value="normalize_mp3">Normalizar MP3</option><option value="to_flac">Convertir a FLAC</option><option value="to_m4a">Convertir a M4A</option><option value="to_opus">Convertir a OPUS</option><option value="thumbnail">Extraer miniatura</option><option value="to_jpg">Convertir a JPG</option><option value="to_png">Convertir a PNG</option><option value="to_webp">Convertir a WebP</option></select></div>
+          <div class="field"><label for="workflow-step-4">paso 4 (opcional)</label><select id="workflow-step-4" data-workflow-step><option value="">sin paso adicional</option><option value="to_mp4">Convertir a MP4 H.264</option><option value="compress_mp4">Comprimir MP4</option><option value="video_to_gif">Vídeo a GIF optimizado</option><option value="gif_to_mp4">GIF a MP4</option><option value="to_webm">Vídeo a WebM</option><option value="extract_mp3">Extraer / convertir a MP3</option><option value="normalize_mp3">Normalizar MP3</option><option value="to_flac">Convertir a FLAC</option><option value="to_m4a">Convertir a M4A</option><option value="to_opus">Convertir a OPUS</option><option value="thumbnail">Extraer miniatura</option><option value="to_jpg">Convertir a JPG</option><option value="to_png">Convertir a PNG</option><option value="to_webp">Convertir a WebP</option></select></div>
         </div>
         <div class="toolbar-actions workflow-actions"><button id="workflow-save-preset-btn" type="button" class="btn-mini">☆ guardar plantilla</button><button id="workflow-run-btn" type="button" class="btn-primary-slim">⚡ ejecutar workflow sobre selección</button></div>
         <p id="workflow-status" class="muted small-note" aria-live="polite">Selecciona archivos arriba y define una secuencia compatible de operaciones.</p>
@@ -592,7 +591,7 @@
         <div class="metadata-grid">
           <div class="field"><label for="automation-name">nombre</label><input id="automation-name" type="text" maxlength="80" required placeholder="Ej. Playlist semanal" /></div>
           <div class="field metadata-wide"><label for="automation-url">enlace</label><input id="automation-url" type="url" required placeholder="https://…" /></div>
-          <div class="field"><label for="automation-profile">perfil de descarga</label><select id="automation-profile"><option value="video_1080p60">Vídeo 1080p60</option><option value="video_720p60">Vídeo 720p60</option><option value="music_mp3" selected>Música MP3</option><option value="music_flac">Música FLAC</option><option value="music_m4a">Música M4A</option><option value="music_opus">Música OPUS</option></select></div>
+          <div class="field"><label for="automation-profile">perfil de descarga</label><select id="automation-profile"><option value="video_1080p60">Vídeo automático · mejor disponible</option><option value="music_mp3" selected>Música MP3</option><option value="music_flac">Música FLAC</option><option value="music_m4a">Música M4A</option><option value="music_opus">Música OPUS</option></select></div>
           <div class="field"><label for="automation-type">frecuencia</label><select id="automation-type"><option value="once">una sola vez</option><option value="daily">cada día</option><option value="weekly">días específicos</option><option value="interval">cada cierto intervalo</option></select></div>
           <div id="automation-once-row" class="field"><label for="automation-runat">fecha y hora</label><input id="automation-runat" type="datetime-local" /></div>
           <div id="automation-time-row" class="field hidden"><label for="automation-time">hora local</label><input id="automation-time" type="time" value="09:00" /></div>
@@ -695,10 +694,39 @@
                 <label class="settings-option-row" for="workspace-show-activity"><span><strong>Mostrar actividad reciente</strong><small>Deja visible el panel de actividad en el inicio.</small></span><input id="workspace-show-activity" type="checkbox" checked /></label>
               </section>
               <section class="personal-space-section">
+                <div class="personal-space-section-head"><div><strong>Tu espacio de módulos</strong><small>Elige qué herramientas quieres tener visibles en la navegación. Ocultarlas no desinstala ni elimina sus datos.</small></div><span class="personal-space-section-icon">▦</span></div>
+                <div class="workspace-module-grid">
+                  <label class="settings-option-row" for="workspace-show-queue"><span><strong>Cola de tareas</strong><small>Progreso, pausa y reintentos.</small></span><input id="workspace-show-queue" type="checkbox" checked /></label>
+                  <label class="settings-option-row" for="workspace-show-library"><span><strong>Biblioteca</strong><small>Archivos, colecciones y etiquetas.</small></span><input id="workspace-show-library" type="checkbox" checked /></label>
+                  <label class="settings-option-row" for="workspace-show-studio"><span><strong>Studio multimedia</strong><small>Edición y conversión.</small></span><input id="workspace-show-studio" type="checkbox" checked /></label>
+                  <label class="settings-option-row" for="workspace-show-automation"><span><strong>Automatizaciones</strong><small>Programación de tareas.</small></span><input id="workspace-show-automation" type="checkbox" checked /></label>
+                  <label class="settings-option-row" for="workspace-show-giphy"><span><strong>GIF Studio</strong><small>GIFs y stickers de anime.</small></span><input id="workspace-show-giphy" type="checkbox" checked /></label>
+                  <label class="settings-option-row" for="workspace-show-system"><span><strong>Diagnóstico</strong><small>Estado del entorno local.</small></span><input id="workspace-show-system" type="checkbox" checked /></label>
+                </div>
+              </section>
+              <section class="personal-space-section">
                 <div class="personal-space-section-head"><div><strong>Movimiento y rendimiento</strong><small>Elige cuánto movimiento visual quieres en la interfaz.</small></div><span class="personal-space-section-icon">◌</span></div>
                 <label class="settings-option-row" for="workspace-reduced-motion"><span><strong>Reducir animaciones</strong><small>Limita transiciones y efectos de movimiento. También respeta la preferencia de accesibilidad de Windows.</small></span><input id="workspace-reduced-motion" type="checkbox" /></label>
               </section>
               <div class="personal-space-footer"><span id="workspace-preference-status" class="settings-inline-status" aria-live="polite">Tus preferencias se guardan automáticamente en este equipo.</span><button id="workspace-reset-btn" type="button" class="btn-mini">Restaurar mi espacio</button></div>
+              <section class="personal-space-section workspace-profile-manager">
+                <div class="personal-space-section-head"><div><strong>Perfiles de espacio</strong><small>Guarda distintas distribuciones para cambiar entre tus formas de trabajar. Los perfiles no incluyen credenciales ni ilustraciones grandes.</small></div><span class="personal-space-section-icon">◇</span></div>
+                <div class="workspace-profile-create">
+                  <div class="field"><label for="workspace-profile-name">nombre del nuevo perfil</label><input id="workspace-profile-name" type="text" maxlength="48" placeholder="Ej. Descargas, Anime, Edición…" autocomplete="off" /></div>
+                  <button id="workspace-profile-save" type="button" class="btn-primary">Guardar espacio</button>
+                </div>
+                <div class="workspace-profile-actions">
+                  <div class="field"><label for="workspace-profile-select">espacios guardados</label><select id="workspace-profile-select"><option value="">Selecciona un espacio…</option></select></div>
+                  <button id="workspace-profile-apply" type="button" class="btn-mini">Aplicar</button>
+                  <button id="workspace-profile-delete" type="button" class="btn-mini btn-danger">Eliminar</button>
+                </div>
+                <div class="workspace-transfer-actions">
+                  <button id="workspace-export-btn" type="button" class="btn-mini">↥ Exportar mi espacio</button>
+                  <button id="workspace-import-btn" type="button" class="btn-mini">↧ Importar espacio</button>
+                  <input id="workspace-import-file" type="file" accept="application/json,.json" hidden />
+                </div>
+                <p id="workspace-profile-status" class="settings-inline-status" aria-live="polite">Los perfiles se guardan localmente en este navegador de Veyra. Las credenciales nunca se exportan.</p>
+              </section>
             </div>
             <!-- Panel 1: General -->
             <div id="set-panel-general" role="tabpanel" aria-labelledby="set-tab-general" class="drawer-panel hidden">
@@ -719,14 +747,10 @@
                   </select>
                 </div>
 
+                <input id="set-default-res" type="hidden" value="best" />
                 <div class="field">
-                  <label for="set-default-res">límite video por defecto</label>
-                  <select id="set-default-res">
-                    <option value="1080p60">1080p • 60fps</option>
-                    <option value="720p60">720p • 60fps</option>
-                    <option value="480p">480p</option>
-                    <option value="best">máxima disponible</option>
-                  </select>
+                  <label>calidad de vídeo</label>
+                  <p class="muted small-note">Automática · sin límites artificiales de resolución o FPS.</p>
                 </div>
               </div>
 
@@ -874,8 +898,7 @@
                     <option value="music_flac">💎 FLAC Lossless</option>
                     <option value="music_m4a">🎧 M4A / AAC</option>
                     <option value="music_opus">🔊 OPUS</option>
-                    <option value="video_1080p60">🎬 Video 1080p60</option>
-                    <option value="video_720p60">⚡ Video 720p60</option>
+                    <option value="video_1080p60">🎬 Vídeo automático · mejor disponible</option>
                   </select>
                 </div>
               </div>
@@ -929,6 +952,15 @@
                 <input id="desktop-close-to-tray" type="checkbox" />
               </label>
               <p id="desktop-preference-status" class="settings-inline-status" aria-live="polite">La opción se guarda por separado en data/desktop-preferences.json y no altera Telegram ni tus preferencias multimedia.</p>
+              <label class="settings-option-row" for="desktop-start-with-windows">
+                <span><strong>Iniciar Veyra con Windows</strong><small>Registra Veyra en el inicio de sesión de tu usuario actual. Puedes desactivarlo aquí en cualquier momento.</small></span>
+                <input id="desktop-start-with-windows" type="checkbox" />
+              </label>
+              <label class="settings-option-row" for="desktop-start-minimized">
+                <span><strong>Iniciar minimizada en la bandeja</strong><small>Cuando Veyra se inicie automáticamente, mantendrá su ventana oculta y estará disponible desde el icono junto al reloj. Requiere que la bandeja esté habilitada.</small></span>
+                <input id="desktop-start-minimized" type="checkbox" />
+              </label>
+              <p id="desktop-startup-status" class="settings-inline-status" aria-live="polite">El inicio automático está desactivado.</p>
               <div class="settings-section-intro desktop-notification-intro">
                 <span class="settings-section-icon">♧</span>
                 <div><strong>Notificaciones de escritorio</strong><p class="muted small-note">Recibe un aviso cuando una descarga termina, incluso si estás trabajando en otra aplicación.</p></div>
@@ -985,7 +1017,7 @@
 
 
 
-  <script type="module" src="/app.js?v=4.5.1"></script>
+  <script type="module" src="/app.js?v=4.9.3"></script>
 
   <dialog id="command-palette" class="command-palette" aria-labelledby="command-palette-title">
     <div class="command-palette-shell">
@@ -1004,7 +1036,7 @@
       <div class="command-palette-footer"><span>Atajos para moverte más rápido</span><span><kbd>↑</kbd><kbd>↓</kbd> navegar <kbd>↵</kbd> abrir</span></div>
     </div>
   </dialog>
-  <script type="module" src="/redesign.js?v=4.5.1"></script>
+  <script type="module" src="/redesign.js?v=4.9.3"></script>
 
 </body>
 </html>

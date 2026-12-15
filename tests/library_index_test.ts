@@ -1,4 +1,4 @@
-import { assertEquals, assertRejects } from "https://deno.land/std@0.224.0/assert/mod.ts";
+import assert from "node:assert/strict";
 import { updateLibraryAnnotations, readLibraryIndex } from "../src/libraryIndex.ts";
 
 Deno.test("library index guarda y recupera etiquetas, colección y notas", async () => {
@@ -11,11 +11,11 @@ Deno.test("library index guarda y recupera etiquetas, colección y notas", async
     const count = await updateLibraryAnnotations(data, downloads, ["track.mp3"], {
       tags: ["anime", "ost", "anime"], collection: "Soundtracks", notes: "Tema de prueba",
     });
-    assertEquals(count, 1);
+    assert.equal(count, 1);
     const index = await readLibraryIndex(data);
-    assertEquals(index["track.mp3"].tags, ["anime", "ost"]);
-    assertEquals(index["track.mp3"].collection, "Soundtracks");
-    assertEquals(index["track.mp3"].notes, "Tema de prueba");
+    assert.deepEqual(index["track.mp3"].tags, ["anime", "ost"]);
+    assert.equal(index["track.mp3"].collection, "Soundtracks");
+    assert.equal(index["track.mp3"].notes, "Tema de prueba");
   } finally {
     await Deno.remove(root, { recursive: true });
   }
@@ -26,7 +26,7 @@ Deno.test("library index rechaza rutas fuera de Descargas", async () => {
   const downloads = `${root}/downloads`;
   await Deno.mkdir(downloads, { recursive: true });
   try {
-    await assertRejects(() => updateLibraryAnnotations(`${root}/data`, downloads, ["../secret.txt"], {
+    await assert.rejects(() => updateLibraryAnnotations(`${root}/data`, downloads, ["../secret.txt"], {
       tags: ["x"], collection: "", notes: "",
     }));
   } finally {

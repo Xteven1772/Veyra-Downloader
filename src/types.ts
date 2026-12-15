@@ -75,6 +75,8 @@ export interface InspectEntry {
   duration?: number;
   uploader?: string;
   thumbnail?: string;
+  mediaKind?: "video" | "audio" | "image" | "other";
+  extension?: string;
 }
 
 /** Resumen de los formatos que ofrece una fuente (calidades disponibles, audio, tamaños). */
@@ -101,15 +103,23 @@ export interface InspectResult {
   formatInfo?: FormatInfo;
   /** true si la fuente solo tiene pista de audio (música, podcast, slideshow de TikTok…). */
   audioOnly?: boolean;
+  /** Extractor used to download this post. */
+  downloadEngine?: "yt-dlp" | "gallery-dl" | "direct-media";
+  /** Informational warning when a platform exposes only part of a publication. */
+  compatibilityWarning?: string;
 }
 
 export interface QueueJob {
   id: string;
   /** Missing on old history entries; defaults to a normal yt-dlp download. */
-  taskType?: "download" | "video_compression" | "studio_operation" | "workflow";
-  studioOperation?: "extract_mp3" | "to_flac" | "to_m4a" | "to_opus" | "normalize_mp3" | "to_mp4" | "compress_mp4" | "thumbnail" | "to_jpg" | "to_png" | "to_webp";
+  taskType?: "download" | "gallery_download" | "direct_media_download" | "video_compression" | "studio_operation" | "workflow";
+  downloadEngine?: "yt-dlp" | "gallery-dl" | "direct-media";
+  extension?: string;
+  mediaKind?: "video" | "audio" | "image" | "other";
+  referer?: string;
+  studioOperation?: "extract_mp3" | "to_flac" | "to_m4a" | "to_opus" | "normalize_mp3" | "to_mp4" | "compress_mp4" | "video_to_gif" | "gif_to_mp4" | "to_webm" | "thumbnail" | "to_jpg" | "to_png" | "to_webp";
   workflowName?: string;
-  workflowSteps?: Array<"extract_mp3" | "to_flac" | "to_m4a" | "to_opus" | "normalize_mp3" | "to_mp4" | "compress_mp4" | "thumbnail" | "to_jpg" | "to_png" | "to_webp">;
+  workflowSteps?: Array<"extract_mp3" | "to_flac" | "to_m4a" | "to_opus" | "normalize_mp3" | "to_mp4" | "compress_mp4" | "video_to_gif" | "gif_to_mp4" | "to_webm" | "thumbnail" | "to_jpg" | "to_png" | "to_webp">;
   batchId?: string;
   batchIndex?: number;
   batchTotal?: number;

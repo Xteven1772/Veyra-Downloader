@@ -3,7 +3,7 @@
 use std::{
     fs::{self, OpenOptions},
     io::{Read, Write},
-    net::{SocketAddr, TcpStream},
+    net::{SocketAddr, TcpListener, TcpStream},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
@@ -160,18 +160,24 @@ fn publish_startup(app: &tauri::AppHandle, phase: &str, progress: u8, message: i
 }
 
 #[derive(Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 struct DesktopPreferencesData {
     close_to_tray: bool,
+    start_with_windows: bool,
+    start_minimized: bool,
 }
 
 impl Default for DesktopPreferencesData {
-    fn default() -> Self { Self { close_to_tray: false } }
+    fn default() -> Self { Self { close_to_tray: false, start_with_windows: false, start_minimized: false } }
 }
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct DesktopPreferencesSnapshot { close_to_tray: bool }
+struct DesktopPreferencesSnapshot {
+    close_to_tray: bool,
+    start_with_windows: bool,
+    start_minimized: bool,
+}
 
 #[derive(Default)]
 struct DesktopPreferences {
@@ -183,46 +189,167 @@ impl DesktopPreferences {
     fn load_from_root(&self, root: &Path) {
         if let Ok(mut current_root) = self.root.lock() { *current_root = Some(root.to_path_buf()); }
         let path = root.join("data").join("desktop-preferences.json");
-        let loaded = fs::read_to_string(path).ok()
-            .and_then(|contents| serde_json::from_str::<DesktopPreferencesData>(&contents).ok())
-            .unwrap_or_default();
+        let backup = root.join("data").join("desktop-preferences.json.bak");
+        let loaded = match fs::read_to_string(&path) {
+            Ok(contents) => match serde_json::from_str::<DesktopPreferencesData>(&contents) {
+                Ok(value) => value,
+                Err(parse_error) => {
+                    let recovered = fs::read_to_string(&backup)
+                        .ok()
+                        .and_then(|contents| serde_json::from_str::<DesktopPreferencesData>(&contents).ok());
+                    let corrupt = root.join("data").join(format!("desktop-preferences.json.corrupt-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs()));
+                    let _ = fs::rename(&path, &corrupt);
+                    if let Some(value) = recovered {
+                        let _ = fs::copy(&backup, &path);
+                        eprintln!("Veyra: se recuperaron las preferencias de escritorio desde su respaldo; el archivo dañado se conservó en {}.", corrupt.display());
+                        value
+                    } else {
+                        eprintln!("Veyra: las preferencias de escritorio estaban dañadas y no había respaldo válido; se conservaron los archivos originales. Detalle: {parse_error}");
+                        DesktopPreferencesData::default()
+                    }
+                }
+            },
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => DesktopPreferencesData::default(),
+            Err(error) => {
+                eprintln!("Veyra: no se pudieron leer las preferencias de escritorio: {error}");
+                DesktopPreferencesData::default()
+            }
+        };
         if let Ok(mut data) = self.data.lock() { *data = loaded; }
     }
 
-    fn close_to_tray(&self) -> bool {
-        self.data.lock().map(|data| data.close_to_tray).unwrap_or(false)
+    fn snapshot(&self) -> DesktopPreferencesSnapshot {
+        let data = self.data.lock().map(|value| value.clone()).unwrap_or_default();
+        DesktopPreferencesSnapshot {
+            close_to_tray: data.close_to_tray,
+            start_with_windows: data.start_with_windows,
+            start_minimized: data.start_minimized,
+        }
     }
 
-    fn set_close_to_tray(&self, enabled: bool) -> Result<DesktopPreferencesSnapshot, String> {
-        let root = self.root.lock().map_err(|_| "No se pudo acceder a la ruta de preferencias.".to_string())?
-            .clone().ok_or_else(|| "La carpeta del proyecto todavía no está disponible.".to_string())?;
-        let mut data = self.data.lock().map_err(|_| "No se pudo acceder a las preferencias de escritorio.".to_string())?;
-        data.close_to_tray = enabled;
+    fn root(&self) -> Result<PathBuf, String> {
+        self.root.lock().map_err(|_| "No se pudo acceder a la ruta de preferencias.".to_string())?
+            .clone().ok_or_else(|| "La carpeta del proyecto todavía no está disponible.".to_string())
+    }
+
+    fn data_copy(&self) -> Result<DesktopPreferencesData, String> {
+        self.data.lock().map(|data| data.clone()).map_err(|_| "No se pudo acceder a las preferencias de escritorio.".to_string())
+    }
+
+    fn persist(&self, updated: DesktopPreferencesData) -> Result<DesktopPreferencesSnapshot, String> {
+        let root = self.root()?;
         let directory = root.join("data");
         fs::create_dir_all(&directory).map_err(|e| format!("No se pudo crear la carpeta data: {e}"))?;
         let path = directory.join("desktop-preferences.json");
-        let mut updated = data.clone();
-        updated.close_to_tray = enabled;
         let content = serde_json::to_vec_pretty(&updated).map_err(|e| format!("No se pudieron serializar las preferencias: {e}"))?;
-        // El archivo es pequeño; escribirlo directamente evita el error de Windows
-        // al renombrar un temporal encima de un destino que ya existe.
-        fs::write(&path, content).map_err(|e| format!("No se pudieron guardar las preferencias: {e}"))?;
-        *data = updated;
-        Ok(DesktopPreferencesSnapshot { close_to_tray: data.close_to_tray })
+        let temporary = directory.join("desktop-preferences.json.tmp");
+        fs::write(&temporary, content).map_err(|e| format!("No se pudieron escribir las preferencias: {e}"))?;
+        if path.exists() {
+            let backup = directory.join("desktop-preferences.json.bak");
+            fs::copy(&path, &backup).map_err(|e| format!("No se pudo respaldar la preferencia anterior: {e}"))?;
+            if let Err(error) = fs::rename(&temporary, &path) {
+                // En Windows rename sobre destino existente puede fallar; conserva copia anterior.
+                fs::remove_file(&path).map_err(|remove_error| format!("No se pudo sustituir desktop-preferences.json: {error}; {remove_error}"))?;
+                if let Err(replace_error) = fs::rename(&temporary, &path) {
+                    let _ = fs::copy(&backup, &path);
+                    return Err(format!("No se pudo guardar la preferencia: {replace_error}"));
+                }
+            }
+        } else {
+            fs::rename(&temporary, &path).map_err(|e| format!("No se pudo guardar la preferencia: {e}"))?;
+        }
+        if let Ok(mut data) = self.data.lock() { *data = updated.clone(); }
+        Ok(DesktopPreferencesSnapshot {
+            close_to_tray: updated.close_to_tray,
+            start_with_windows: updated.start_with_windows,
+            start_minimized: updated.start_minimized,
+        })
+    }
+
+    fn close_to_tray(&self) -> bool { self.data.lock().map(|data| data.close_to_tray).unwrap_or(false) }
+    fn start_minimized(&self) -> bool { self.data.lock().map(|data| data.start_minimized).unwrap_or(false) }
+
+    fn set_close_to_tray(&self, enabled: bool) -> Result<DesktopPreferencesSnapshot, String> {
+        let mut updated = self.data_copy()?;
+        updated.close_to_tray = enabled;
+        self.persist(updated)
+    }
+
+    fn set_start_minimized(&self, enabled: bool) -> Result<DesktopPreferencesSnapshot, String> {
+        let mut updated = self.data_copy()?;
+        updated.start_minimized = enabled;
+        self.persist(updated)
+    }
+
+    fn set_start_with_windows(&self, enabled: bool) -> Result<DesktopPreferencesSnapshot, String> {
+        let root = self.root()?;
+        set_windows_autostart(&root, enabled)?;
+        let mut updated = self.data_copy()?;
+        updated.start_with_windows = enabled;
+        match self.persist(updated.clone()) {
+            Ok(snapshot) => Ok(snapshot),
+            Err(error) => {
+                let _ = set_windows_autostart(&root, !enabled);
+                Err(error)
+            }
+        }
     }
 }
 
-fn backend_responds() -> bool {
-    let address: SocketAddr = format!("{HOST}:{PORT}").parse().expect("dirección local válida");
-    let Ok(mut stream) = TcpStream::connect_timeout(&address, Duration::from_millis(350)) else {
-        return false;
-    };
+#[cfg(windows)]
+fn set_windows_autostart(root: &Path, enabled: bool) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+    let mut command = Command::new("reg.exe");
+    if enabled {
+        let script = root.join("iniciar-veyra.vbs");
+        if !script.is_file() { return Err("No se encontró iniciar-veyra.vbs en la carpeta de Veyra.".into()); }
+        let value = format!("wscript.exe \"{}\"", script.display());
+        command.args(["add", RUN_KEY, "/v", "Veyra", "/t", "REG_SZ", "/d", value.as_str(), "/f"]);
+    } else {
+        let query = Command::new("reg.exe")
+            .args(["query", RUN_KEY, "/v", "Veyra"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map_err(|e| format!("No se pudo consultar el inicio automático de Windows: {e}"))?;
+        if !query.success() { return Ok(()); }
+        command.args(["delete", RUN_KEY, "/v", "Veyra", "/f"]);
+    }
+    let output = command.creation_flags(CREATE_NO_WINDOW).stdout(Stdio::piped()).stderr(Stdio::piped()).output()
+        .map_err(|e| format!("No se pudo actualizar el inicio de Windows: {e}"))?;
+    if !output.status.success() {
+        let detail = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(if detail.is_empty() { "Windows rechazó el cambio de inicio automático.".into() } else { detail });
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn set_windows_autostart(_root: &Path, _enabled: bool) -> Result<(), String> {
+    Err("El inicio automático está disponible en esta versión para Windows.".into())
+}
+
+fn backend_process_pid(root: &Path) -> Option<u32> {
+    let address: SocketAddr = format!("{HOST}:{PORT}").parse().ok()?;
+    let mut stream = TcpStream::connect_timeout(&address, Duration::from_millis(350)).ok()?;
     let _ = stream.set_read_timeout(Some(Duration::from_millis(700)));
     let request = format!("GET /api/health HTTP/1.1\r\nHost: {HOST}:{PORT}\r\nConnection: close\r\n\r\n");
-    if stream.write_all(request.as_bytes()).is_err() { return false; }
+    stream.write_all(request.as_bytes()).ok()?;
     let mut response = String::new();
-    let _ = stream.read_to_string(&mut response);
-    response.contains("Veyra") && response.contains("\"ok\":true")
+    stream.read_to_string(&mut response).ok()?;
+    let body = response.split_once("\r\n\r\n")?.1;
+    let json: serde_json::Value = serde_json::from_str(body).ok()?;
+    if json.get("appName")?.as_str()? != "Veyra" || json.get("ok")?.as_bool()? != true { return None; }
+    let reported_pid = json.get("serverPid")?.as_u64()? as u32;
+    let listener_pid = backend_listener_pid()?;
+    if reported_pid != listener_pid { return None; }
+    let reported_root = PathBuf::from(json.get("projectRoot")?.as_str()?).canonicalize().ok()?;
+    let expected_root = root.canonicalize().ok()?;
+    if !reported_root.to_string_lossy().eq_ignore_ascii_case(&expected_root.to_string_lossy()) { return None; }
+    Some(reported_pid)
 }
 
 fn backend_port_is_open() -> bool {
@@ -287,9 +414,9 @@ fn open_backend_logs(root: &Path) -> std::io::Result<(fs::File, fs::File)> {
 #[cfg(debug_assertions)]
 fn start_backend(app: &tauri::AppHandle, root: &Path) -> Result<BackendChild, String> {
     publish_startup(app, "backend", 22, "Iniciando el servicio local de Veyra…", false);
-    if backend_responds() {
-        publish_startup(app, "connecting", 82, "El servicio local ya está disponible. Conectando la interfaz…", false);
-        return Ok(BackendChild::Existing(backend_listener_pid()));
+    if let Some(pid) = backend_process_pid(root) {
+        publish_startup(app, "connecting", 82, "El servicio local de esta carpeta ya está disponible. Conectando la interfaz…", false);
+        return Ok(BackendChild::Existing(Some(pid)));
     }
     if backend_port_is_open() {
         return Err("El puerto 8765 está ocupado por otra instancia o una versión anterior de Veyra. Cierra esa instancia y vuelve a intentarlo.".into());
@@ -320,7 +447,7 @@ fn start_backend(app: &tauri::AppHandle, root: &Path) -> Result<BackendChild, St
     publish_startup(app, "waiting", 38, "Backend iniciado. Esperando a que responda…", false);
 
     for attempt in 0..STARTUP_TIMEOUT_ATTEMPTS {
-        if backend_responds() {
+        if backend_process_pid(root).is_some() {
             publish_startup(app, "connecting", 88, "Backend conectado. Preparando el espacio de trabajo…", false);
             return Ok(BackendChild::Debug(child));
         }
@@ -341,9 +468,9 @@ fn start_backend(app: &tauri::AppHandle, root: &Path) -> Result<BackendChild, St
 #[cfg(not(debug_assertions))]
 fn start_backend(app: &tauri::AppHandle, root: &Path) -> Result<BackendChild, String> {
     publish_startup(app, "backend", 22, "Iniciando el backend integrado…", false);
-    if backend_responds() {
-        publish_startup(app, "connecting", 82, "El servicio local ya está disponible. Conectando la interfaz…", false);
-        return Ok(BackendChild::Existing(backend_listener_pid()));
+    if let Some(pid) = backend_process_pid(root) {
+        publish_startup(app, "connecting", 82, "El servicio local de esta carpeta ya está disponible. Conectando la interfaz…", false);
+        return Ok(BackendChild::Existing(Some(pid)));
     }
     if backend_port_is_open() {
         return Err("El puerto 8765 está ocupado por otra instancia o una versión anterior de Veyra. Cierra esa instancia y vuelve a intentarlo.".into());
@@ -377,7 +504,7 @@ fn start_backend(app: &tauri::AppHandle, root: &Path) -> Result<BackendChild, St
 
     publish_startup(app, "waiting", 38, "Backend integrado iniciado. Esperando respuesta…", false);
     for attempt in 0..STARTUP_TIMEOUT_ATTEMPTS {
-        if backend_responds() {
+        if backend_process_pid(root).is_some() {
             publish_startup(app, "connecting", 88, "Backend conectado. Preparando el espacio de trabajo…", false);
             return Ok(BackendChild::Packaged(child));
         }
@@ -463,12 +590,22 @@ fn hide_veyra(window: tauri::WebviewWindow) { let _ = window.hide(); }
 
 #[tauri::command]
 fn get_desktop_preferences(preferences: tauri::State<'_, DesktopPreferences>) -> DesktopPreferencesSnapshot {
-    DesktopPreferencesSnapshot { close_to_tray: preferences.close_to_tray() }
+    preferences.snapshot()
 }
 
 #[tauri::command]
 fn set_close_to_tray(enabled: bool, preferences: tauri::State<'_, DesktopPreferences>) -> Result<DesktopPreferencesSnapshot, String> {
     preferences.set_close_to_tray(enabled)
+}
+
+#[tauri::command]
+fn set_start_with_windows(enabled: bool, preferences: tauri::State<'_, DesktopPreferences>) -> Result<DesktopPreferencesSnapshot, String> {
+    preferences.set_start_with_windows(enabled)
+}
+
+#[tauri::command]
+fn set_start_minimized(enabled: bool, preferences: tauri::State<'_, DesktopPreferences>) -> Result<DesktopPreferencesSnapshot, String> {
+    preferences.set_start_minimized(enabled)
 }
 
 #[tauri::command]
@@ -538,6 +675,60 @@ fn save_window_state(window: &tauri::WebviewWindow, root: &Path) {
     let _ = fs::write(path, contents);
 }
 
+const INSTANCE_PORT: u16 = 48_713;
+
+fn signal_existing_instance() -> bool {
+    for _ in 0..8 {
+        let address: SocketAddr = format!("127.0.0.1:{INSTANCE_PORT}").parse().expect("dirección local válida");
+        if let Ok(mut stream) = TcpStream::connect_timeout(&address, Duration::from_millis(250)) {
+            let _ = stream.set_read_timeout(Some(Duration::from_millis(400)));
+            if stream.write_all(b"PING\n").is_ok() {
+                let mut reply = [0u8; 6];
+                if stream.read_exact(&mut reply).is_ok() && &reply == b"VEYRA\n" {
+                    let _ = stream.write_all(b"RESTORE\n");
+                    return true;
+                }
+            }
+        }
+        thread::sleep(Duration::from_millis(120));
+    }
+    false
+}
+
+fn focus_main_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+fn start_instance_listener(app: tauri::AppHandle, listener: TcpListener) {
+    let _ = thread::Builder::new().name("veyra-single-instance".into()).spawn(move || {
+        loop {
+            match listener.accept() {
+                Ok((mut stream, _)) => {
+                    let _ = stream.set_read_timeout(Some(Duration::from_millis(700)));
+                    loop {
+                        let mut command = [0u8; 32];
+                        let Ok(count) = stream.read(&mut command) else { break; };
+                        if count == 0 { break; }
+                        if command[..count].starts_with(b"PING") {
+                            let _ = stream.write_all(b"VEYRA\n");
+                        } else if command[..count].starts_with(b"RESTORE") {
+                            focus_main_window(&app);
+                            let _ = stream.write_all(b"VEYRA\n");
+                            break;
+                        }
+                    }
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => thread::sleep(Duration::from_millis(150)),
+                Err(_) => break,
+            }
+        }
+    });
+}
+
 fn build_system_tray(app: &mut tauri::App) -> tauri::Result<()> {
     let show_item = MenuItem::with_id(app, "show", "Mostrar Veyra", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
@@ -586,6 +777,12 @@ fn build_system_tray(app: &mut tauri::App) -> tauri::Result<()> {
 }
 
 fn main() {
+    // La instancia principal mantiene un listener local. Una segunda ejecución
+    // le envía RESTORE y termina sin crear otra ventana ni otro backend.
+    let instance_listener = match TcpListener::bind(("127.0.0.1", INSTANCE_PORT)) {
+        Ok(listener) => { let _ = listener.set_nonblocking(true); Some(listener) }
+        Err(_) => { if signal_existing_instance() { return; } else { None } }
+    };
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .manage(BackendProcess::default())
@@ -599,6 +796,8 @@ fn main() {
             hide_veyra,
             get_desktop_preferences,
             set_close_to_tray,
+            set_start_with_windows,
+            set_start_minimized,
             toggle_maximize_veyra,
             is_maximized_veyra,
             toggle_fullscreen_veyra,
@@ -606,13 +805,17 @@ fn main() {
             start_dragging_veyra,
             open_veyra_logs
         ])
-        .setup(|app| {
+        .setup(move |app| {
             publish_startup(app.handle(), "checking", 5, "Preparando el entorno de escritorio…", false);
             let root_result = find_project_root();
             let (width, height, maximized) = match &root_result {
-                Ok(root) => read_window_state(root),
+                Ok(root) => {
+                    app.state::<DesktopPreferences>().load_from_root(root);
+                    read_window_state(root)
+                }
                 Err(_) => (1440.0, 920.0, false),
             };
+            let start_minimized = app.state::<DesktopPreferences>().start_minimized();
 
             build_system_tray(app)?;
 
@@ -622,14 +825,16 @@ fn main() {
                 .min_inner_size(980.0, 680.0)
                 .center()
                 .maximized(maximized)
+                .visible(!start_minimized)
                 .resizable(true)
                 .decorations(false)
                 .shadow(true)
                 .build()?;
 
+            if let Some(listener) = instance_listener { start_instance_listener(app.handle().clone(), listener); }
+
             match root_result {
                 Ok(root) => {
-                    app.state::<DesktopPreferences>().load_from_root(&root);
                     let event_root = root.clone();
                     let state_window = window.clone();
                     let close_app = app.handle().clone();

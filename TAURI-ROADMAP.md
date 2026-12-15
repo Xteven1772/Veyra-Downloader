@@ -1,33 +1,39 @@
-# Veyra 4.3 · Integración de escritorio Tauri 2
+# Veyra Desktop — estado 4.9.0 y alcance 5.0
 
-## Incorporado
+## Implementado en la línea 4.3–4.9
 
-- Pantalla nativa de inicio visible desde que se crea la ventana; el backend arranca en un hilo separado, por lo que ya no deja una ventana vacía mientras responde.
-- Estados de inicio comunicados desde Rust: preparación, backend, espera de servicios, conexión, listo y error.
-- Tiempo de espera del backend de hasta 120 segundos, con progreso actualizado durante la espera.
-- Botones de reintento y apertura de la carpeta de registros cuando el inicio falla.
-- Controles de ventana en la pantalla de inicio y en el espacio principal.
-- Maximizar/restaurar, minimizar, cerrar y pantalla completa (F11).
-- Tamaño y estado maximizado de la ventana guardados en `data/window-state.ini`, sin tocar preferencias, Telegram, credenciales o biblioteca.
-- La interfaz del backend HTTP tiene una capability remota exclusiva para `127.0.0.1:8765` y `localhost:8765`, limitada a `core:default`; el permiso del plugin shell permanece en la capability del contenido local de arranque.
-- En desarrollo, Deno se inicia en segundo plano sin CMD y sus registros se escriben en `logs/veyra-backend.log`.
-- El sidecar de producción sigue siendo compilable mediante `scripts/build-sidecar.ps1`, pero ya no se compila en cada inicio de desarrollo.
+- Ventana Tauri sin decoraciones del sistema, controles de minimizar/maximizar/restaurar/cerrar, arrastre y pantalla completa.
+- Pantalla de inicio con fases de preparación y reintento del backend.
+- Backend Deno en segundo plano en modo desarrollo; la ventana Tauri controla su arranque y cierre.
+- Sidecar Deno compilable para modo empaquetado mediante `scripts/build-sidecar.ps1`.
+- Bandeja del sistema con «Mostrar Veyra» y «Cerrar Veyra completamente».
+- Cierre a bandeja configurable, inicio con Windows configurable e inicio minimizado.
+- Restauración al ejecutar una segunda instancia y tamaño/estado de ventana persistentes.
+- Verificación de identidad y ruta del servidor local antes de adoptar o finalizar un proceso que ya ocupa el puerto 8765.
+- Permisos Tauri delimitados por ventanas y orígenes `localhost`.
+- Logs rotativos del backend y logs separados de compilación.
 
-## Inicio en desarrollo
+## Modo de desarrollo actual
 
-1. Copia y reemplaza los archivos del parche en la carpeta principal.
-2. Inicia con `iniciar-veyra.vbs`.
-3. El lanzador ejecuta `cargo tauri dev`; Deno inicia el backend después de abrir la pantalla de inicio.
-4. Si falla el backend, usa Reintentar o abre `logs/` desde la misma pantalla.
+1. Mantén Deno 2.x, Rust/Cargo y WebView2 instalados.
+2. Ejecuta `iniciar-veyra.vbs`.
+3. El script compila la app nativa solo cuando faltan cambios en sus fuentes/configuración y abre el EXE directamente (sin watcher permanente de Cargo).
+4. Tauri presenta la pantalla de inicio, inicia Deno en segundo plano y navega al dashboard cuando `/api/health` confirma que responde el backend de esta carpeta.
+5. Los registros están en `logs/desktop-launch.log`, `logs/cargo-build.stdout.log`, `logs/cargo-build.stderr.log` y `logs/veyra-backend.log`.
 
-## Registros
+## Límites actuales (no presentarlos como terminados)
 
-- `logs/desktop-launch.log`: lanzador y salida de Cargo/Tauri.
-- `logs/veyra-backend.log`: salida del backend Deno o sidecar.
+- `bundle.active` sigue en `false`: todavía no hay instalador NSIS listo para distribuir.
+- La integración con actualizador Tauri no está añadida. La línea 5.0 debe incorporar firmas, endpoint/manifest de actualización, comprobación de hash, descarga verificada y rollback seguro.
+- Las notificaciones usan la API disponible en el WebView cuando el sistema la admite. La integración de notificación nativa Tauri se reserva para el instalador 5.0, porque en Windows la identidad/icono correctos dependen de una app instalada.
+- El sidecar se puede compilar, pero su ejecución empaquetada todavía debe validarse en un build Release limpio.
+- Deno, Rust/Cargo y WebView2 siguen siendo requisitos del entorno de desarrollo; el usuario final no debería necesitarlos una vez empaquetado el producto 5.0.
 
-## Requisitos y pendientes
+## Plan 5.0
 
-- El modo desarrollo sigue requiriendo Deno 2.x, Rust/Cargo, Tauri CLI 2 y WebView2.
-- La primera compilación Rust posterior a un cambio en `src-tauri` puede tardar; las siguientes aperturas reutilizan la compilación incremental si no cambia el código nativo.
-- El modo release necesita el sidecar compilado y debe validarse en Windows.
-- El instalador, la bandeja del sistema, la actualización automática y el traslado de datos a AppData siguen aplazados.
+- Bundle NSIS y recursos finales (icono, sidecar, licencias y herramientas externas).
+- Decidir distribución de yt-dlp, FFmpeg/FFprobe y gallery-dl; comprobar licencias, tamaños, actualizaciones y firmas.
+- Migrar el estado de usuario de la carpeta del proyecto a una ubicación estable del usuario (por ejemplo AppData) con migración y respaldo, sin perder la instalación de desarrollo.
+- Cifrar credenciales en Windows con DPAPI o el almacén del sistema; `data/secrets.json` de 4.9.0 está separado de los ajustes pero **no está cifrado**.
+- Integrar notificaciones nativas, updater firmado, verificación de integridad, actualización manual/automática y recuperación si falla.
+- Validar instalación, actualización desde versiones previas, desinstalación y conservación de datos en una VM Windows limpia.
